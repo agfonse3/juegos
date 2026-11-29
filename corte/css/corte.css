@@ -1,0 +1,36 @@
+.cancion {
+  position: relative;
+  overflow: hidden;
+  padding-top: 22px;
+}
+
+.cancion::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 6px;
+  background: linear-gradient(90deg, var(--c1), var(--c2));
+}
+
+.cancion.activa { outline-color: var(--c1); }
+
+.cancion .fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.escuchar {
+  font-family: var(--titulo);
+  font-size: 12px;
+  border: 1px solid var(--c1);
+  color: var(--c1);
+  background: transparent;
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.escuchar.sonando { background: var(--c1); color: #05010f; }

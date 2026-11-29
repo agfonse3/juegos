@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resortera Loca</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../comun/pantalla.css?v=1">
+  <style>:root{--acento:#ffb020;--acento2:#ff4d6d;--sobre-acento:#1d0f00;--fondo:linear-gradient(180deg,#24406b 0%,#2c1d3d 100%);}</style>
+</head>
+<body>
+  <main id="menu" class="menu">
+    <header class="menu-cabeza">
+      <a class="volver" href="../">← Todos los juegos</a>
+      <h1>RESORTERA <span>LOCA</span></h1>
+      <p>Lanza bolas con tu resortera para derribar las torres de los robotitos. Jala el celular hacia ti para tensar y empújalo hacia la pantalla para lanzar.</p>
+    </header>
+
+    <div id="opciones"></div>
+
+    <div class="menu-pie">
+      <p class="consejo">Todos lanzan a la vez. Cada robotito derribado da puntos a quien lo tumbó. Cuando caen todos, aparece una torre nueva.</p>
+      <button id="empezar" class="btn primario grande">▶ Empezar</button>
+    </div>
+  </main>
+
+  <section id="juego" class="juego hidden">
+    <div id="escenario" class="escenario">
+      <canvas id="lienzo"></canvas>
+
+      <div id="espera" class="capa hidden">
+        <div class="tarjeta">
+          <h2>Escanea para jugar</h2>
+          <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr qr-grande" data-qr></div></a>
+          <p class="codigo">Sala <b class="codigoSala">····</b></p>
+          <p class="estado estadoRed"></p>
+          <p class="texto">La partida empieza cuando entre el primer jugador.</p>
+        </div>
+      </div>
+
+      <div id="cuenta" class="cuenta hidden"></div>
+
+      <div id="resultados" class="capa hidden">
+        <div class="tarjeta">
+          <h2 id="tituloResultados">🏆 Resultados</h2>
+          <ol id="podio" class="podio"></ol>
+          <div class="acciones">
+            <button id="otraVez" class="btn primario">↻ Otra vez</button>
+            <button id="aMenu" class="btn">Cambiar opciones</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <button id="salir" class="salir" title="Volver al menú (Esc)">✕</button>
+      <div class="tarjeta unirse">
+        <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr" data-qr></div></a>
+        <div>
+          <p class="lead">Escanea y únete</p>
+          <p class="codigo">Sala <b class="codigoSala">····</b></p>
+          <p class="estado estadoRed"></p>
+        </div>
+      </div>
+      <div class="tarjeta ranking">
+        <h3>RANKING</h3>
+        <ul id="jugadores" class="jugadores"></ul>
+      </div>
+    </aside>
+  </section>
+
+  <script type="module" src="js/pantalla.js?v=1"></script>
+</body>
+</html>

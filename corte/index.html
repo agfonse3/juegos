@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Corte Neón</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../comun/pantalla.css?v=1">
+  <link rel="stylesheet" href="css/corte.css?v=1">
+</head>
+<body>
+  <main id="menu" class="menu">
+    <header class="menu-cabeza">
+      <a class="volver" href="../">← Todos los juegos</a>
+      <h1>CORTE <span>NEÓN</span></h1>
+      <p>Tu celular es una espada de luz. Corta los cristales al ritmo de la música techno y esquiva las minas.</p>
+    </header>
+
+    <h2><span class="paso">1</span> Elige la canción</h2>
+    <div id="canciones" class="opciones"></div>
+
+    <h2><span class="paso">2</span> Dificultad</h2>
+    <div id="dificultades" class="opciones"></div>
+
+    <div class="menu-pie">
+      <p class="consejo">Cada celular es una espada. ¿Quieres jugar con dos espadas? Entra con dos celulares y ponles el mismo nombre: los puntos se suman.</p>
+      <button id="empezar" class="btn primario grande">▶ Empezar</button>
+    </div>
+  </main>
+
+  <section id="juego" class="juego hidden">
+    <div id="escenario" class="escenario">
+      <canvas id="lienzo"></canvas>
+
+      <div id="espera" class="capa hidden">
+        <div class="tarjeta">
+          <h2>Escanea para jugar</h2>
+          <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr qr-grande" data-qr></div></a>
+          <p class="codigo">Sala <b class="codigoSala">····</b></p>
+          <p class="estado estadoRed"></p>
+          <p class="texto">La canción empieza cuando entre la primera espada.</p>
+        </div>
+      </div>
+
+      <div id="cuenta" class="cuenta hidden"></div>
+
+      <div id="resultados" class="capa hidden">
+        <div class="tarjeta">
+          <h2>🏆 Resultados</h2>
+          <ol id="podio" class="podio"></ol>
+          <div class="acciones">
+            <button id="otraVez" class="btn primario">↻ Otra vez</button>
+            <button id="aMenu" class="btn">Cambiar canción</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <button id="salir" class="salir" title="Volver al menú (Esc)">✕</button>
+      <div class="tarjeta unirse">
+        <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr" data-qr></div></a>
+        <div>
+          <p class="lead">Escanea y únete</p>
+          <p class="codigo">Sala <b class="codigoSala">····</b></p>
+          <p class="estado estadoRed"></p>
+        </div>
+      </div>
+      <div class="tarjeta ranking">
+        <h3>RANKING</h3>
+        <ul id="jugadores" class="jugadores"></ul>
+      </div>
+    </aside>
+  </section>
+
+  <script type="module" src="js/pantalla.js?v=1"></script>
+</body>
+</html>
