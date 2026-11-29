@@ -1,6 +1,7 @@
-import { compases, duracionCompas } from './canciones.js?v=1';
+import { compases, duracionCompas, cancionPorId, DIFICULTADES } from './canciones.js?v=2';
+import { generarMapa } from './mapa.js?v=2';
+import { ajustarLienzo, hud, reloj } from '../../comun/dibujo.js?v=2';
 
-const MAX_PIXELS = 2.4e6;
 const PROF = 4;
 const ANTES = 0.16;
 const DESPUES = -0.1;
@@ -70,19 +71,10 @@ export class Juego {
     this.alEvento = () => {};
     this.w = 1;
     this.h = 1;
-    window.addEventListener('resize', () => this.ajustar());
   }
 
-  ajustar() {
-    const p = this.canvas.parentElement;
-    const cw = Math.max(1, p.clientWidth);
-    const ch = Math.max(1, p.clientHeight);
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (cw * ch * dpr * dpr > MAX_PIXELS) dpr = Math.sqrt(MAX_PIXELS / (cw * ch));
-    this.canvas.width = Math.round(cw * dpr);
-    this.canvas.height = Math.round(ch * dpr);
-    this.canvas.style.width = cw + 'px';
-    this.canvas.style.height = ch + 'px';
+  ajustar(ancho, alto) {
+    const { w: cw, h: ch, dpr } = ajustarLienzo(this.canvas, ancho, alto);
     this.w = cw;
     this.h = ch;
     this.dpr = dpr;
@@ -679,7 +671,7 @@ export class Juego {
       c.stroke();
 
       const fs = Math.max(12, Math.round(this.h * 0.022));
-      c.font = `700 ${fs}px Orbitron, sans-serif`;
+      c.font = `700 ${fs}px Bungee, sans-serif`;
       c.textAlign = 'center';
       c.fillStyle = e.color;
       const ly = Math.min(this.h - fs * 2.2, my + fs * 1.4);
@@ -710,7 +702,7 @@ export class Juego {
     c.textAlign = 'center';
     for (const t of this.textos) {
       c.globalAlpha = limitar((t.vida / t.max) * 2, 0, 1);
-      c.font = `900 ${t.tam}px Orbitron, sans-serif`;
+      c.font = `900 ${t.tam}px Bungee, sans-serif`;
       c.fillStyle = t.color;
       c.fillText(t.txt, t.x, t.y);
     }
@@ -718,23 +710,98 @@ export class Juego {
   }
 
   dibujarHud(c) {
-    if (!this.jugando || !this.cancion) return;
-    const [c1, c2] = this.colores();
-    const frac = limitar(this.t / this.duracion, 0, 1);
-    c.fillStyle = 'rgba(255,255,255,0.12)';
-    c.fillRect(0, 0, this.w, 5);
-    const g = c.createLinearGradient(0, 0, this.w, 0);
-    g.addColorStop(0, c1);
-    g.addColorStop(1, c2);
-    c.fillStyle = g;
-    c.fillRect(0, 0, this.w * frac, 5);
-    const fs = Math.max(12, Math.round(this.h * 0.024));
-    c.font = `700 ${fs}px Orbitron, sans-serif`;
-    c.fillStyle = 'rgba(255,255,255,0.85)';
-    c.textAlign = 'left';
-    c.fillText(this.cancion.nombre, 16, fs + 14);
-    c.textAlign = 'right';
-    const resto = Math.max(0, Math.ceil(this.duracion - this.t));
-    c.fillText(`${Math.floor(resto / 60)}:${String(resto % 60).padStart(2, '0')}`, this.w - 16, fs + 14);
+    if (!this.cancion) return;
+    const resto = this.restante != null ? this.restante : this.duracion - this.t;
+    hud(c, this.w, this.h, [`♪ ${this.cancion.nombre}`], [`⏱ ${reloj(resto)}`], { fondo: '#fffaf0' });
   }
 }
+
+const CANCION_POR_DIF = { facil: 'pulso', normal: 'ciudad', dificil: 'turbo' };
+
+class NivelCorte {
+  constructor(canvas, audio) {
+    this.juego = new Juego(canvas);
+    this.audio = audio;
+    this.juego.alEvento = (tipo, e, d) => this.evento(tipo, e, d);
+  }
+
+  get jugando() {
+    return this.juego.jugando;
+  }
+
+  set jugando(v) {
+    this.juego.jugando = v;
+  }
+
+  set restante(v) {
+    this.juego.restante = v;
+  }
+
+  ajustar(ancho, alto) {
+    this.juego.ajustar(ancho, alto);
+  }
+
+  preparar(opc) {
+    const cancion = cancionPorId(CANCION_POR_DIF[opc.dif] || 'ciudad');
+    const dif = DIFICULTADES[opc.dif] || DIFICULTADES.normal;
+    this.juego.preparar(cancion, dif, generarMapa(cancion, dif, Math.max(1, this.juego.espadas.size)));
+  }
+
+  jugador(token, d) {
+    const e = this.juego.espada(token);
+    if (d.nombre != null) e.nombre = d.nombre;
+    if (d.color) e.color = d.color;
+    if (d.activo != null) e.activa = d.activo;
+    if (d.activo) e.visto = performance.now();
+  }
+
+  quitar(token) {
+    this.juego.quitar(token);
+  }
+
+  mensaje(token, m) {
+    if (m.t === 'p') this.juego.apuntar(token, Number(m.x) || 0, Number(m.y) || 0);
+  }
+
+  demo(k) {
+    this.juego.apuntar('demo1', Math.sin(k * 0.35) * 0.9, Math.cos(k * 0.21) * 0.4);
+    this.juego.apuntar('demo2', Math.cos(k * 0.3) * 0.8, Math.sin(k * 0.17) * 0.5);
+  }
+
+  actualizar(dt) {
+    this.juego.actualizar(dt, this.juego.jugando ? this.audio.techno.tiempo() : null);
+  }
+
+  render() {
+    this.juego.render();
+  }
+
+  puntajes() {
+    return [...this.juego.espadas.values()].map((e) => ({ token: e.token, puntos: e.puntos, detalle: `racha máx. ${e.maxCombo} · ${e.cortes} cortes` }));
+  }
+
+  evento(tipo, e, d) {
+    const t = this.audio.techno;
+    if (tipo === 'corte') {
+      t.corte(d.combo, d.oro);
+      this.enviar(e.token, { t: 'fx', k: 'bueno', puntos: e.puntos });
+    } else if (tipo === 'mina') {
+      t.mina();
+      this.enviar(e.token, { t: 'fx', k: 'malo', puntos: e.puntos });
+    } else {
+      t.fallo();
+      this.enviar(e.token, { t: 'fx', k: 'fallo', puntos: e.puntos });
+    }
+  }
+}
+
+export default {
+  id: 'corte',
+  nombre: 'Corte Neón',
+  color: '#8a4fd6',
+  resumen: 'Corta cristales al ritmo de la música techno.',
+  como: 'Sostén el celular como el mango de una espada y muévelo rápido a través de los cristales. Esquiva las minas rojas.',
+  control: { tipo: 'apuntar', clave: 'espada', titulo: '⚔️ CENTRAR', ayuda: 'Apunta la espada al centro de la pantalla y toca aquí' },
+  crear: (canvas, audio) => new NivelCorte(canvas, audio),
+  musica: (audio, opc) => audio.techno.tocar(cancionPorId(CANCION_POR_DIF[opc.dif] || 'ciudad')),
+};

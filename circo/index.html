@@ -2,76 +2,8 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gran Circo</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎪</text></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../comun/pantalla.css?v=1">
-  <style>:root{--acento:#ffd400;--acento2:#ff3b3b;--sobre-acento:#2a0500;--fondo:radial-gradient(circle at 50% 0%,#6b0f1a 0%,#2a0610 60%,#120207 100%);}</style>
+  <meta http-equiv="refresh" content="0; url=../?juego=circo">
+  <title>Juega con tu celular</title>
 </head>
-<body>
-  <main id="menu" class="menu">
-    <header class="menu-cabeza">
-      <a class="volver" href="../">← Todos los juegos</a>
-      <h1>GRAN <span>CIRCO</span></h1>
-      <p>Tu acróbata avanza en su monociclo por la pista del circo. Levanta el celular de golpe para saltar los aros de fuego y las vallas.</p>
-    </header>
-
-    <div id="opciones"></div>
-
-    <div class="menu-pie">
-      <p class="consejo">Cada jugador tiene su propia pista. Gana quien llegue más lejos con más puntos.</p>
-      <button id="empezar" class="btn primario grande">▶ Empezar</button>
-    </div>
-  </main>
-
-  <section id="juego" class="juego hidden">
-    <div id="escenario" class="escenario">
-      <canvas id="lienzo"></canvas>
-
-      <div id="espera" class="capa hidden">
-        <div class="tarjeta">
-          <h2>Escanea para jugar</h2>
-          <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr qr-grande" data-qr></div></a>
-          <p class="codigo">Sala <b class="codigoSala">····</b></p>
-          <p class="estado estadoRed"></p>
-          <p class="texto">La función empieza cuando entre el primer acróbata.</p>
-        </div>
-      </div>
-
-      <div id="cuenta" class="cuenta hidden"></div>
-
-      <div id="resultados" class="capa hidden">
-        <div class="tarjeta">
-          <h2 id="tituloResultados">🏆 Resultados</h2>
-          <ol id="podio" class="podio"></ol>
-          <div class="acciones">
-            <button id="otraVez" class="btn primario">↻ Otra vez</button>
-            <button id="aMenu" class="btn">Cambiar opciones</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <aside class="panel">
-      <button id="salir" class="salir" title="Volver al menú (Esc)">✕</button>
-      <div class="tarjeta unirse">
-        <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr" data-qr></div></a>
-        <div>
-          <p class="lead">Escanea y únete</p>
-          <p class="codigo">Sala <b class="codigoSala">····</b></p>
-          <p class="estado estadoRed"></p>
-        </div>
-      </div>
-      <div class="tarjeta ranking">
-        <h3>RANKING</h3>
-        <ul id="jugadores" class="jugadores"></ul>
-      </div>
-    </aside>
-  </section>
-
-  <script type="module" src="js/pantalla.js?v=1"></script>
-</body>
+<body><a href="../?juego=circo">Ir al juego</a></body>
 </html>

@@ -1,4 +1,4 @@
-import { compases } from './canciones.js?v=1';
+import { compases } from './canciones.js?v=2';
 
 const CARRILES = [-0.75, -0.25, 0.25, 0.75];
 const FILAS = [-0.5, 0, 0.5];

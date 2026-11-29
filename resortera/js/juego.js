@@ -1,4 +1,4 @@
-import { ajustarLienzo } from '../../comun/partida.js?v=1';
+import { ajustarLienzo, hud, reloj, rotulo } from '../../comun/dibujo.js?v=2';
 
 const MATERIALES = {
   madera: { vida: 60, color: '#c98b4a', borde: '#7a4a1e', puntos: 20 },
@@ -27,12 +27,11 @@ export class JuegoResortera {
     this.cambio = 0;
     this.restante = null;
     this.fondo = null;
-    window.addEventListener('resize', () => this.ajustar());
   }
 
-  ajustar() {
+  ajustar(ancho, alto) {
     const viejo = this.u;
-    Object.assign(this, ajustarLienzo(this.canvas));
+    Object.assign(this, ajustarLienzo(this.canvas, ancho, alto));
     this.suelo = this.h * 0.86;
     this.u = this.h * 0.07;
     this.g = this.h * 1.4;
@@ -497,19 +496,10 @@ export class JuegoResortera {
     }
     c.globalAlpha = 1;
     const fs = Math.max(14, Math.round(this.h * 0.035));
-    c.textAlign = 'center';
-    for (const t of this.textos) {
-      c.globalAlpha = limitar((t.vida / t.max) * 2, 0, 1);
-      c.font = `900 ${fs}px Orbitron, sans-serif`;
-      c.lineWidth = 5;
-      c.strokeStyle = 'rgba(0,0,0,0.5)';
-      c.strokeText(t.txt, t.x, t.y);
-      c.fillStyle = t.color;
-      c.fillText(t.txt, t.x, t.y);
-    }
+    for (const t of this.textos) rotulo(c, t.txt, t.x, t.y, { tam: fs, color: t.color, alfa: limitar((t.vida / t.max) * 2, 0, 1) });
     c.globalAlpha = 1;
     const fn = Math.max(12, Math.round(this.h * 0.02));
-    c.font = `700 ${fn}px Rajdhani, sans-serif`;
+    c.font = `700 ${fn}px Nunito, sans-serif`;
     activos.forEach((j, i) => {
       c.fillStyle = j.color;
       c.textAlign = 'left';
@@ -519,20 +509,25 @@ export class JuegoResortera {
   }
 
   hud(c) {
-    const fs = Math.max(13, Math.round(this.h * 0.03));
-    c.font = `700 ${fs}px Orbitron, sans-serif`;
-    c.fillStyle = 'rgba(0,0,0,0.35)';
-    c.beginPath();
-    c.roundRect(12, 12, this.w - 24, fs * 1.9, 10);
-    c.fill();
-    c.fillStyle = '#ffffff';
-    c.textAlign = 'left';
-    const vivos = this.robots.filter((r) => r.vivo).length;
-    c.fillText(`TORRE ${this.nivel} · 🤖 ${vivos}`, 24, 12 + fs * 1.3);
-    if (this.restante != null) {
-      c.textAlign = 'right';
-      const s = Math.ceil(this.restante);
-      c.fillText(`⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, this.w - 24, 12 + fs * 1.3);
-    }
+    const s = this.restante != null ? reloj(this.restante) : null;
+    hud(c, this.w, this.h, [`TORRE ${this.nivel}`, `ROBOTS ${this.robots.filter((r) => r.vivo).length}`], [s && `⏱ ${s}`]);
   }
 }
+
+export default {
+  id: 'resortera',
+  nombre: 'Resortera Loca',
+  color: '#f2a516',
+  resumen: 'Jala y lanza para derribar las torres de robotitos.',
+  como: 'Apunta a la pantalla e inclina para la altura. Jala el celular hacia ti para tensar y empújalo hacia la pantalla para lanzar.',
+  control: { tipo: 'resortera' },
+  crear: (canvas, audio) => new JuegoResortera(canvas, audio.sonido),
+  musica: (audio) =>
+    audio.sonido.musica({
+      bpm: 120,
+      melodia: [67, 71, 74, null, 72, 71, 69, null, 67, 69, 71, 72, 74, null, null, null, 76, 74, 72, null, 71, 69, 67, null, 69, 71, 69, 67, 66, null, 67, null],
+      bajo: [43, null, 50, null, 48, null, 50, null, 43, null, 50, null, 45, null, 50, null],
+      timbre: 'triangle',
+      vol: 0.04,
+    }),
+};

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es" class="tel">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#f4ecdd">
+  <title>Control · Juega con tu celular</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='84' height='84' rx='20' fill='%23f2a516' stroke='%231d1a2b' stroke-width='8'/><circle cx='50' cy='50' r='16' fill='%23e84a3c' stroke='%231d1a2b' stroke-width='7'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="comun/estilo.css?v=2">
+</head>
+<body>
+  <div id="p-carga" class="pantalla centrada">
+    <div class="logo-tel">JUEGA CON<br><span>TU CELULAR</span></div>
+    <p id="msgCarga" class="msg">Cargando…</p>
+  </div>
+
+  <div id="p-entrar" class="pantalla centrada" hidden>
+    <div class="logo-tel">JUEGA CON<br><span>TU CELULAR</span></div>
+    <label class="campo">¿Cómo te llamas?
+      <input id="nombreInput" maxlength="14" autocomplete="nickname" placeholder="Tu nombre" enterkeyhint="go">
+    </label>
+    <label id="codigoCaja" class="campo" hidden>Código de la sala
+      <input id="codigoInput" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD">
+    </label>
+    <button id="entrarBtn" class="boton primario">¡ENTRAR!</button>
+    <p id="msgEntrar" class="msg"></p>
+  </div>
+
+  <div id="p-juego" class="pantalla" hidden>
+    <div class="cabeza">
+      <button id="nombreBtn" class="nombre"><i class="punto-color"></i><span id="nombreTxt"></span> ✏️</button>
+      <div class="marcador"><b id="puntos">0</b><small>puntos</small></div>
+    </div>
+    <div class="banda"><b id="juegoNombre">Esperando juego…</b><small id="juegoComo">La pantalla grande elegirá el primer nivel.</small></div>
+    <p id="aviso" class="aviso">Conectando…</p>
+    <div id="mando" class="mando"></div>
+    <div class="pie">
+      <button id="permisoBtn" class="boton permiso" hidden>📱 Activar movimiento</button>
+      <button id="vibraBtn" class="boton">📳 Vibrar: sí</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script type="module" src="comun/telefono.js?v=2"></script>
+</body>
+</html>

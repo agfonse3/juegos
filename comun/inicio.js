@@ -1,0 +1,21 @@
+import { Maraton } from './host.js?v=2';
+import patos from '../patos/js/juego.js?v=2';
+import corte from '../corte/js/juego.js?v=2';
+import circo from '../circo/js/juego.js?v=2';
+import bolos from '../bolos/js/juego.js?v=2';
+import zombis from '../zombis/js/juego.js?v=2';
+import nave from '../nave/js/juego.js?v=2';
+import resortera from '../resortera/js/juego.js?v=2';
+import carrera from '../carrera/js/juego.js?v=2';
+import dardos from '../dardos/js/juego.js?v=2';
+import laberinto from '../laberinto/js/juego.js?v=2';
+import beisbol from '../beisbol/js/juego.js?v=2';
+import pesca from '../pesca/js/juego.js?v=2';
+import carros from '../carros/js/juego.js?v=2';
+import boxeo from '../boxeo/js/juego.js?v=2';
+import tambores from '../tambores/js/juego.js?v=2';
+import tenis from '../tenis/js/juego.js?v=2';
+import grafiti from '../grafiti/js/juego.js?v=2';
+import trivia from '../trivia/js/juego.js?v=2';
+
+new Maraton([patos, corte, circo, bolos, zombis, nave, resortera, carrera, dardos, laberinto, beisbol, pesca, carros, boxeo, tambores, tenis, grafiti, trivia]);

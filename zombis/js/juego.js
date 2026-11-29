@@ -1,4 +1,4 @@
-import { ajustarLienzo } from '../../comun/partida.js?v=1';
+import { ajustarLienzo, hud, reloj, rotulo, barra } from '../../comun/dibujo.js?v=2';
 
 const BALAS = 8;
 const CASA = 100;
@@ -39,11 +39,10 @@ export class JuegoZombis {
     this.temblor = 0;
     this.rojo = 0;
     this.cartel = null;
-    window.addEventListener('resize', () => this.ajustar());
   }
 
-  ajustar() {
-    Object.assign(this, ajustarLienzo(this.canvas));
+  ajustar(ancho, alto) {
+    Object.assign(this, ajustarLienzo(this.canvas, ancho, alto));
     this.horizonte = this.h * 0.42;
     this.fondo = null;
   }
@@ -441,7 +440,7 @@ export class JuegoZombis {
     }
     c.stroke();
     const fs = Math.max(12, Math.round(this.h * 0.02));
-    c.font = `700 ${fs}px Rajdhani, sans-serif`;
+    c.font = `700 ${fs}px Nunito, sans-serif`;
     c.textAlign = 'center';
     c.fillStyle = j.color;
     const estado = j.recargando > 0 ? 'recargando…' : j.balas === 0 ? '¡recarga!' : '•'.repeat(j.balas);
@@ -485,13 +484,7 @@ export class JuegoZombis {
     }
     c.globalAlpha = 1;
     const fs = Math.max(14, Math.round(this.h * 0.032));
-    c.textAlign = 'center';
-    for (const t of this.textos) {
-      c.globalAlpha = limitar((t.vida / t.max) * 2, 0, 1);
-      c.font = `900 ${fs}px Orbitron, sans-serif`;
-      c.fillStyle = t.color;
-      c.fillText(t.txt, t.x, t.y);
-    }
+    for (const t of this.textos) rotulo(c, t.txt, t.x, t.y, { tam: fs, color: t.color, alfa: limitar((t.vida / t.max) * 2, 0, 1) });
     c.globalAlpha = 1;
     for (const j of this.jugadores.values()) if (j.activo) this.dibujarMira(c, j);
     c.restore();
@@ -518,31 +511,31 @@ export class JuegoZombis {
   }
 
   hud(c) {
-    const fs = Math.max(13, Math.round(this.h * 0.028));
-    c.font = `700 ${fs}px Orbitron, sans-serif`;
-    const ancho = Math.min(this.w * 0.4, 320);
-    c.fillStyle = 'rgba(0,0,0,0.5)';
-    c.beginPath();
-    c.roundRect(12, 12, ancho + 20, fs * 2.6, 10);
-    c.fill();
-    c.fillStyle = '#ffffff';
-    c.textAlign = 'left';
-    c.fillText(`🏠 CASA`, 22, 12 + fs * 1.1);
-    c.fillStyle = '#3a1a1a';
-    c.fillRect(22, 12 + fs * 1.5, ancho, fs * 0.7);
-    c.fillStyle = this.casa > 50 ? '#8aff5d' : this.casa > 25 ? '#ffc94d' : '#ff4d6d';
-    c.fillRect(22, 12 + fs * 1.5, ancho * (this.casa / CASA), fs * 0.7);
-    c.textAlign = 'right';
-    c.fillStyle = '#ffffff';
-    const reloj = this.restante != null ? ` · ⏱ ${Math.floor(Math.ceil(this.restante) / 60)}:${String(Math.ceil(this.restante) % 60).padStart(2, '0')}` : '';
-    c.fillText(`OLEADA ${this.oleada}${reloj}`, this.w - 20, 12 + fs * 1.3);
-    if (this.cartel) {
-      c.globalAlpha = limitar(this.cartel.vida, 0, 1);
-      c.textAlign = 'center';
-      c.font = `900 ${Math.round(this.h * 0.09)}px Orbitron, sans-serif`;
-      c.fillStyle = '#8aff5d';
-      c.fillText(this.cartel.texto, this.w / 2, this.h * 0.3);
-      c.globalAlpha = 1;
-    }
+    const s = this.restante != null ? reloj(this.restante) : null;
+    hud(c, this.w, this.h, [`OLEADA ${this.oleada}`], [s && `⏱ ${s}`]);
+    const tam = Math.max(12, Math.round(Math.min(this.h * 0.028, this.w * 0.03)));
+    const y = 12 + tam * 3.1;
+    rotulo(c, 'CASA', 16, y + tam, { tam, alinear: 'left', color: '#fffaf0' });
+    barra(c, 16 + tam * 4.6, y + tam * 0.1, Math.min(this.w * 0.32, 280), tam, this.casa / CASA, this.casa > 50 ? '#2fa86a' : this.casa > 25 ? '#f2a516' : '#e84a3c');
+    if (this.cartel) rotulo(c, this.cartel.texto, this.w / 2, this.h * 0.3, { tam: Math.round(this.h * 0.09), color: '#8aff5d', alfa: limitar(this.cartel.vida, 0, 1) });
   }
 }
+
+export default {
+  id: 'zombis',
+  nombre: 'Noche de Zombis',
+  color: '#2fa86a',
+  resumen: 'Defiendan la casa de los zombis. A la cabeza vale más.',
+  como: 'Apunta y toca ¡DISPARA! Tienes 8 balas: para recargar apunta el celular al piso. Si destruyen la casa, se acaba el nivel.',
+  control: { tipo: 'pistola', clave: 'zombis', recarga: 8 },
+  crear: (canvas, audio) => new JuegoZombis(canvas, audio.sonido),
+  musica: (audio) =>
+    audio.sonido.musica({
+      bpm: 104,
+      melodia: [57, null, 60, null, 64, null, 63, null, 57, null, 60, null, 65, 64, 63, null, 57, null, 60, null, 64, null, 67, null, 66, null, 63, null, 60, null, null, null],
+      bajo: [33, null, 33, null, 33, null, 36, null, 31, null, 31, null, 32, null, 32, null],
+      timbre: 'sawtooth',
+      vol: 0.025,
+      bombo: true,
+    }),
+};

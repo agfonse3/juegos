@@ -3,90 +3,84 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Juegos con el celular</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+  <title>Juega con tu celular</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='84' height='84' rx='20' fill='%23f2a516' stroke='%231d1a2b' stroke-width='8'/><circle cx='50' cy='50' r='16' fill='%23e84a3c' stroke='%231d1a2b' stroke-width='7'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="comun/pantalla.css?v=1">
-  <style>
-    .juegos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-    .juego-card {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding: 20px;
-      border-radius: var(--radio);
-      background: var(--tarjeta);
-      border: var(--borde);
-      color: var(--tinta);
-      text-decoration: none;
-      overflow: hidden;
-      transition: transform 0.12s, box-shadow 0.12s;
-    }
-    .juego-card::before {
-      content: '';
-      position: absolute;
-      inset: 0 0 auto 0;
-      height: 6px;
-      background: linear-gradient(90deg, var(--c1), var(--c2));
-    }
-    a.juego-card:hover { transform: translateY(-3px); box-shadow: 0 0 26px color-mix(in srgb, var(--c1) 40%, transparent); }
-    .juego-card .icono { font-size: 46px; }
-    .juego-card b { font-family: var(--titulo); font-size: 19px; }
-    .juego-card small { color: var(--suave); font-size: 17px; }
-    .juego-card .control { margin-top: auto; padding-top: 8px; color: var(--c1); font-weight: 700; }
-    .juego-card.pronto { opacity: 0.55; }
-    .etiqueta {
-      position: absolute;
-      top: 14px;
-      right: 14px;
-      font-family: var(--titulo);
-      font-size: 11px;
-      padding: 4px 8px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
-      color: var(--suave);
-    }
-    .como { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    .como .tarjeta b { font-family: var(--titulo); color: var(--acento); }
-    .como p { margin: 6px 0 0; color: var(--suave); }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="comun/estilo.css?v=2">
 </head>
 <body>
-  <main class="menu">
-    <header class="menu-cabeza">
-      <h1>JUEGOS <span>CON EL CELULAR</span></h1>
-      <p>La pantalla grande muestra el juego. Cada persona escanea el QR con su celular y lo usa como control: sin instalar nada.</p>
+  <main id="menu" class="menu">
+    <header class="cabecera">
+      <div class="marca">
+        <h1>JUEGA CON<br><span>TU CELULAR</span></h1>
+        <p>Una maratón de juegos en la misma sala. Escanea el código, escribe tu nombre y usa el celular como espada, pistola, raqueta o volante. Cuando se acaba el tiempo, pasan al siguiente nivel.</p>
+      </div>
+      <div class="panel-inicio carta">
+        <div id="opciones"></div>
+        <button id="empezar" class="btn primario grande">▶ Empezar en el nivel 1</button>
+      </div>
     </header>
-
-    <div class="juegos" id="juegos"></div>
-
-    <h2>¿Cómo se juega?</h2>
-    <div class="como">
-      <div class="tarjeta"><b>1. Abre un juego</b><p>En un computador, TV o proyector.</p></div>
-      <div class="tarjeta"><b>2. Escanea el QR</b><p>Con la cámara del celular. Entras directo a la sala.</p></div>
-      <div class="tarjeta"><b>3. Mueve el celular</b><p>El juego usa el giroscopio y el acelerómetro del teléfono.</p></div>
-    </div>
+    <div id="niveles" class="niveles"></div>
   </main>
 
-  <script>
-    const JUEGOS = [
-      { ruta: 'corte/', icono: '⚔️', nombre: 'Corte Neón', desc: 'Corta cristales al ritmo de música techno. Esquiva las minas.', control: 'Celular = espada', c1: '#21f0ff', c2: '#ff2fd6' },
-      { ruta: 'patos/', icono: '🦆', nombre: 'Tiro al Pato', desc: 'Apunta y dispara a los patos que cruzan el cielo antes de que escapen.', control: 'Celular = pistola', c1: '#7ad7ff', c2: '#5dd16a' },
-      { ruta: 'zombis/', icono: '🧟', nombre: 'Noche de Zombis', desc: 'Defiende la casa: dispara a los zombis antes de que lleguen.', control: 'Celular = pistola', c1: '#8aff5d', c2: '#a33bff' },
-      { ruta: 'resortera/', icono: '🎯', nombre: 'Resortera Loca', desc: 'Jala el celular hacia atrás para tensar la resortera y adelante para lanzar.', control: 'Celular = resortera', c1: '#ffb020', c2: '#ff4d6d' },
-      { ruta: 'circo/', icono: '🎪', nombre: 'Gran Circo', desc: 'Salta los aros de fuego y los obstáculos al ritmo del circo.', control: 'Celular arriba = saltar', c1: '#ffd400', c2: '#ff3b3b' },
-      { ruta: 'nave/', icono: '🚀', nombre: 'Ruta Estelar', desc: 'Pilota tu nave y atraviesa los aros que vienen hacia ti.', control: 'Celular = timón', c1: '#9d7bff', c2: '#21f0ff' },
-    ];
-    document.getElementById('juegos').innerHTML = JUEGOS.map((j) => {
-      const etiqueta = j.ruta ? '' : '<span class="etiqueta">PRONTO</span>';
-      const tag = j.ruta ? 'a' : 'div';
-      const href = j.ruta ? ` href="${j.ruta}"` : '';
-      return `<${tag} class="juego-card${j.ruta ? '' : ' pronto'}"${href} style="--c1:${j.c1};--c2:${j.c2}">
-        ${etiqueta}<span class="icono">${j.icono}</span><b>${j.nombre}</b><small>${j.desc}</small><span class="control">📱 ${j.control}</span></${tag}>`;
-    }).join('');
-  </script>
+  <section id="juego" class="juego oculto">
+    <div id="escenario" class="escenario">
+      <canvas id="lienzo"></canvas>
+
+      <div id="espera" class="capa oculto">
+        <div class="carta">
+          <h2>Escanea para jugar</h2>
+          <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr qr-grande" data-qr></div></a>
+          <p class="codigo">Sala <b class="codigoSala">····</b></p>
+          <p class="estado estadoRed"></p>
+          <p class="texto">El nivel empieza cuando entre la primera persona.</p>
+        </div>
+      </div>
+
+      <div id="intro" class="capa intro oculto">
+        <div class="carta">
+          <span id="introNivel" class="sello">NIVEL 1</span>
+          <h2 id="introNombre"></h2>
+          <p id="introComo"></p>
+        </div>
+      </div>
+
+      <div id="cuenta" class="cuenta oculto"></div>
+
+      <div id="resultados" class="capa oculto">
+        <div class="carta">
+          <h2 id="tituloResultados">Fin del nivel</h2>
+          <ol id="podio" class="podio"></ol>
+          <p id="proximo" class="proximo"></p>
+          <div class="acciones">
+            <button id="siguiente" class="btn primario">Siguiente nivel ▶</button>
+            <button id="repetir" class="btn">↻ Repetir</button>
+            <button id="terminar" class="btn">Menú</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="lateral">
+      <button id="salir" class="salir" title="Volver al menú (Esc)">✕</button>
+      <div class="cinta"><small id="nivelNum">Nivel 1</small><h2 id="nivelNombre"></h2></div>
+      <div class="carta unirse">
+        <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr" data-qr></div></a>
+        <div>
+          <p class="lead">Escanea y únete</p>
+          <p class="codigo">Sala <b class="codigoSala">····</b></p>
+          <p class="estado estadoRed"></p>
+        </div>
+      </div>
+      <div class="carta ranking">
+        <h3>PUNTOS DEL NIVEL · ★ MARATÓN</h3>
+        <ul id="jugadores" class="jugadores"></ul>
+      </div>
+    </aside>
+  </section>
+
+  <script type="module" src="comun/inicio.js?v=2"></script>
 </body>
 </html>

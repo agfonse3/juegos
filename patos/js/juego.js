@@ -1,4 +1,4 @@
-import { ajustarLienzo, rgba } from '../../comun/partida.js?v=1';
+import { ajustarLienzo, rgba, hud, reloj, rotulo } from '../../comun/dibujo.js?v=2';
 
 const TIPOS = {
   comun: { puntos: 100, vel: 0.24, vida: 6, cuerpo: '#9a6534', pecho: '#c48a55', cabeza: '#1f7a3a', ala: '#6e4522', tam: 1 },
@@ -35,11 +35,10 @@ export class JuegoPatos {
     this.restante = null;
     this.fondo = null;
     this.frente = null;
-    window.addEventListener('resize', () => this.ajustar());
   }
 
-  ajustar() {
-    Object.assign(this, ajustarLienzo(this.canvas));
+  ajustar(ancho, alto) {
+    Object.assign(this, ajustarLienzo(this.canvas, ancho, alto));
     this.suelo = this.h * 0.74;
     this.fondo = null;
   }
@@ -50,6 +49,7 @@ export class JuegoPatos {
     this.plumas = [];
     this.textos = [];
     this.disparos = [];
+    this.perro = null;
     this.t = 0;
     this.cazados = 0;
     this.escapados = 0;
@@ -216,6 +216,7 @@ export class JuegoPatos {
           d.vy = -d.tipo.vel * this.h * 1.6;
           this.escapados++;
           this.texto(d.x, d.y, '¡se escapó!', '#ffffff', 0.8);
+          this.perroReir();
         }
       } else if (d.estado === 'escapa') {
         d.x += d.vx * dt;
@@ -231,9 +232,14 @@ export class JuegoPatos {
         d.vy += this.h * 2.2 * dt;
         d.y += d.vy * dt;
         d.giro += dt * 10;
+        if (!d.contado && d.y > this.suelo + this.h * 0.03) {
+          d.contado = true;
+          this.perroFeliz(d);
+        }
       }
       if (Math.abs(d.vx) > 1) d.dir = d.vx > 0 ? 1 : -1;
     }
+    this.moverPerro(dt);
     if (!this.jugando) for (const d of this.patos) if (d.estado === 'vuela') { d.estado = 'escapa'; d.vy = -this.h * 0.5; }
     this.patos = this.patos.filter((d) => d.y > -this.h * 0.2 && d.y < this.h * 1.2);
     for (const p of this.plumas) {
@@ -486,7 +492,7 @@ export class JuegoPatos {
     c.arc(p.x, p.y, 3, 0, Math.PI * 2);
     c.fill();
     const fs = Math.max(12, Math.round(this.h * 0.022));
-    c.font = `700 ${fs}px Rajdhani, sans-serif`;
+    c.font = `700 ${fs}px Nunito, sans-serif`;
     c.textAlign = 'center';
     c.lineWidth = 4;
     c.strokeStyle = 'rgba(0,0,0,0.5)';
@@ -501,6 +507,7 @@ export class JuegoPatos {
     this.asegurarCapas();
     c.drawImage(this.fondo, 0, 0, this.w, this.h);
     for (const d of this.patos) this.dibujarPato(c, d);
+    this.dibujarPerro(c);
     c.drawImage(this.frente, 0, 0, this.w, this.h);
     for (const p of this.plumas) {
       c.save();
@@ -528,38 +535,174 @@ export class JuegoPatos {
     }
     c.globalAlpha = 1;
     const fs = Math.max(14, Math.round(this.h * 0.04));
-    c.textAlign = 'center';
-    for (const t of this.textos) {
-      c.globalAlpha = limitar((t.vida / t.max) * 2, 0, 1);
-      c.font = `900 ${fs}px Orbitron, sans-serif`;
-      c.lineWidth = 5;
-      c.strokeStyle = 'rgba(0,0,0,0.45)';
-      c.strokeText(t.txt, t.x, t.y);
-      c.fillStyle = t.color;
-      c.fillText(t.txt, t.x, t.y);
-    }
+    for (const t of this.textos) rotulo(c, t.txt, t.x, t.y, { tam: fs, color: t.color, alfa: limitar((t.vida / t.max) * 2, 0, 1) });
     c.globalAlpha = 1;
     for (const j of this.jugadores.values()) if (j.activo) this.dibujarMira(c, j);
     this.hud(c);
   }
 
-  hud(c) {
-    const fs = Math.max(13, Math.round(this.h * 0.03));
-    c.font = `700 ${fs}px Orbitron, sans-serif`;
-    c.fillStyle = 'rgba(10,30,50,0.55)';
-    const alto = fs * 1.9;
-    c.beginPath();
-    c.roundRect(12, 12, this.w - 24, alto, 12);
-    c.fill();
-    c.fillStyle = '#ffffff';
-    c.textAlign = 'left';
-    c.fillText(`🦆 ${this.cazados} cazados · ${this.escapados} escapados`, 26, 12 + alto * 0.68);
-    if (this.restante != null) {
-      c.textAlign = 'right';
-      const s = Math.ceil(this.restante);
-      c.fillText(`⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, this.w - 26, 12 + alto * 0.68);
+  perroReir() {
+    if (this.perro && this.perro.estado !== 'baja') return;
+    this.perro = { estado: 'sube', modo: 'rie', t: 0, x: limitar(azar(0.3, 0.7) * this.w, this.w * 0.2, this.w * 0.8) };
+    for (let i = 0; i < 5; i++) this.sonido.tono(520 - i * 18, 0.07, { tipo: 'square', vol: 0.05, hasta: 430 - i * 15, cuando: 0.35 + i * 0.12 });
+  }
+
+  perroFeliz(d) {
+    if (this.perro && this.perro.estado !== 'baja') {
+      if (this.perro.modo === 'feliz') this.perro.patos = Math.min(3, this.perro.patos + 1);
+      return;
     }
+    this.perro = { estado: 'sube', modo: 'feliz', t: 0, x: limitar(d.x, this.w * 0.15, this.w * 0.85), color: d.tipo.cuerpo, cabeza: d.tipo.cabeza, patos: 1 };
+    this.sonido.tono(660, 0.1, { tipo: 'triangle', vol: 0.08, cuando: 0.3 });
+    this.sonido.tono(880, 0.18, { tipo: 'triangle', vol: 0.08, cuando: 0.42 });
+  }
+
+  moverPerro(dt) {
+    const p = this.perro;
+    if (!p) return;
+    p.t += dt;
+    if (p.estado === 'sube' && p.t > 0.35) Object.assign(p, { estado: 'arriba', t: 0 });
+    else if (p.estado === 'arriba' && p.t > 1.6) Object.assign(p, { estado: 'baja', t: 0 });
+    else if (p.estado === 'baja' && p.t > 0.35) this.perro = null;
+  }
+
+  dibujarPerro(c) {
+    const p = this.perro;
+    if (!p) return;
+    const s = this.h * 0.06;
+    const subida = p.estado === 'sube' ? p.t / 0.35 : p.estado === 'baja' ? 1 - p.t / 0.35 : 1;
+    const rie = p.modo === 'rie' && p.estado === 'arriba';
+    const x = p.x + (rie ? Math.sin(p.t * 40) * s * 0.06 : 0);
+    const y = this.suelo + this.h * 0.04 - subida * s * 3.1;
+    const T = '#1d1a2b';
+    c.save();
+    c.translate(x, y);
+    c.lineWidth = Math.max(2, s * 0.08);
+    c.strokeStyle = T;
+    c.lineJoin = 'round';
+    c.fillStyle = '#f1d9a8';
+    c.beginPath();
+    c.ellipse(0, s * 2.2, s * 1.05, s * 1.5, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#fff3dc';
+    c.beginPath();
+    c.ellipse(0, s * 2.1, s * 0.6, s * 0.9, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#d9342b';
+    c.beginPath();
+    c.roundRect(-s * 0.8, s * 0.72, s * 1.6, s * 0.26, s * 0.12);
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#f2a516';
+    c.beginPath();
+    c.arc(0, s * 1.05, s * 0.16, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#f1d9a8';
+    c.beginPath();
+    c.ellipse(0, 0, s * 1.05, s * 0.95, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    const oreja = rie ? Math.sin(p.t * 20) * 0.25 : 0;
+    for (const lado of [-1, 1]) {
+      c.save();
+      c.translate(lado * s * 0.85, -s * 0.45);
+      c.rotate(lado * (0.25 + oreja));
+      c.fillStyle = '#5a3520';
+      c.beginPath();
+      c.ellipse(lado * s * 0.15, s * 0.55, s * 0.32, s * 0.75, 0, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.restore();
+    }
+    c.fillStyle = '#fff3dc';
+    c.beginPath();
+    c.ellipse(0, s * 0.38, s * 0.62, s * 0.45, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = T;
+    c.beginPath();
+    c.ellipse(0, s * 0.12, s * 0.22, s * 0.15, 0, 0, Math.PI * 2);
+    c.fill();
+    if (rie) {
+      c.lineWidth = Math.max(2, s * 0.09);
+      for (const lado of [-1, 1]) {
+        c.beginPath();
+        c.arc(lado * s * 0.4, -s * 0.28, s * 0.17, Math.PI * 1.1, Math.PI * 1.9);
+        c.stroke();
+      }
+      c.fillStyle = '#8a1c2b';
+      c.beginPath();
+      c.moveTo(-s * 0.4, s * 0.42);
+      c.quadraticCurveTo(0, s * 1.05 + Math.abs(Math.sin(p.t * 20)) * s * 0.15, s * 0.4, s * 0.42);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#ff8fa3';
+      c.beginPath();
+      c.ellipse(0, s * 0.72, s * 0.16, s * 0.1, 0, 0, Math.PI * 2);
+      c.fill();
+    } else {
+      for (const lado of [-1, 1]) {
+        c.fillStyle = T;
+        c.beginPath();
+        c.arc(lado * s * 0.4, -s * 0.25, s * 0.13, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#fff';
+        c.beginPath();
+        c.arc(lado * s * 0.4 + s * 0.04, -s * 0.29, s * 0.045, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.beginPath();
+      c.arc(0, s * 0.4, s * 0.25, 0.2, Math.PI - 0.2);
+      c.stroke();
+    }
+    if (p.modo === 'feliz') {
+      c.fillStyle = '#f1d9a8';
+      c.beginPath();
+      c.ellipse(s * 1.1, -s * 0.2, s * 0.28, s * 0.6, -0.5, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      for (let i = 0; i < p.patos; i++) {
+        const px = s * (1.2 + i * 0.5);
+        const py = -s * (1.1 + i * 0.25);
+        c.fillStyle = p.color;
+        c.beginPath();
+        c.ellipse(px, py, s * 0.5, s * 0.28, 1.2, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = p.cabeza;
+        c.beginPath();
+        c.arc(px + s * 0.12, py + s * 0.45, s * 0.2, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+      }
+    }
+    c.restore();
+    if (rie) rotulo(c, '¡JA JA!', x + s * 1.6, y - s * 0.9, { tam: Math.round(s * 0.6), color: '#f2a516' });
+  }
+
+  hud(c) {
+    const s = this.restante != null ? reloj(this.restante) : null;
+    hud(c, this.w, this.h, [`CAZADOS ${this.cazados}`, `ESCAPADOS ${this.escapados}`], [s && `⏱ ${s}`]);
   }
 }
 
-export { rgba };
+export default {
+  id: 'patos',
+  nombre: 'Tiro al Pato',
+  color: '#2f6fd6',
+  resumen: 'Apunta y dispara a los patos antes de que se escapen.',
+  como: 'Apunta con la parte de arriba del celular a la pantalla y toca ¡DISPARA! Si se escapa un pato, el perro se ríe de ti.',
+  control: { tipo: 'pistola', clave: 'patos' },
+  crear: (canvas, audio) => new JuegoPatos(canvas, audio.sonido),
+  musica: (audio) =>
+    audio.sonido.musica({
+      bpm: 132,
+      melodia: [72, null, 76, 79, 76, null, 72, 74, 76, null, 74, 72, 69, null, 67, null, 72, null, 76, 79, 81, 79, 76, 74, 72, 74, 76, 72, 74, null, null, null],
+      bajo: [48, null, 55, null, 48, null, 55, null, 45, null, 52, null, 43, null, 50, null],
+      timbre: 'triangle',
+      vol: 0.045,
+    }),
+};

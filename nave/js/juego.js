@@ -1,5 +1,7 @@
-import { ajustarLienzo, rgba } from '../../comun/partida.js?v=1';
-import { compases, duracionCompas } from '../../corte/js/canciones.js?v=1';
+import { ajustarLienzo, rgba, hud, reloj, rotulo, mezclar, TINTA } from '../../comun/dibujo.js?v=2';
+import { compases, duracionCompas, cancionPorId } from '../../corte/js/canciones.js?v=2';
+
+const CANCION_POR_DIF = { facil: 'pulso', normal: 'ciudad', dificil: 'turbo' };
 
 const PROF = 4;
 const INTENSIDAD = { intro: 0.4, sube: 0.6, drop: 1, pausa: 0.35, final: 0.3 };
@@ -62,18 +64,19 @@ export class JuegoNave {
     this.temblor = 0;
     this.restante = null;
     for (let i = 0; i < 260; i++) this.estrellas.push({ x: azar(-1, 1), y: azar(-1, 1), z: Math.random() * 3 });
-    window.addEventListener('resize', () => this.ajustar());
   }
 
-  ajustar() {
-    Object.assign(this, ajustarLienzo(this.canvas));
+  ajustar(ancho, alto) {
+    Object.assign(this, ajustarLienzo(this.canvas, ancho, alto));
     this.cx = this.w / 2;
     this.cy = this.h * 0.5;
     this.r0 = Math.min(this.h, this.w * 0.6) * 0.17;
   }
 
-  preparar(opc, cancion) {
+  preparar(opc) {
+    const cancion = cancionPorId(CANCION_POR_DIF[opc.dif] || 'ciudad');
     this.cancion = cancion;
+    this.fondo = null;
     const dif = DIFICULTADES[opc.dif] || DIFICULTADES.normal;
     this.viaje = dif.viaje;
     this.cosas = generarRuta(cancion, dif);
@@ -234,51 +237,157 @@ export class JuegoNave {
     return Math.exp(-f * 5) * (this.seccion() === 'pausa' ? 0.3 : 1);
   }
 
+  modelo(j) {
+    let h = 0;
+    for (const ch of j.token) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    return Math.abs(h) % 3;
+  }
+
   dibujarNave(c, j) {
     const p = this.proyectar(j.x, j.y, 0);
-    const s = this.r0 * 0.42;
-    const banco = limitar(j.vx * 0.25, -0.6, 0.6);
+    const s = this.r0 * 0.6;
+    const banco = limitar(j.vx * 0.22, -0.55, 0.55);
     const fuera = performance.now() - j.visto > 3000;
+    const parpadeo = j.golpe > 0 && Math.floor(this.reloj * 14) % 2;
+    const color = j.color;
+    const claro = mezclar(color, '#ffffff', 0.45);
+    const oscuro = mezclar(color, '#000000', 0.35);
+    const m = this.modelo(j);
+    const motores = m === 1 ? [-0.32, 0.32] : m === 2 ? [0] : [-0.22, 0.22];
     c.save();
-    c.globalAlpha = fuera ? 0.35 : j.golpe > 0 && Math.floor(this.reloj * 14) % 2 ? 0.3 : 1;
+    c.globalAlpha = fuera ? 0.35 : parpadeo ? 0.3 : 1;
     c.translate(p.x, p.y);
     c.rotate(banco);
+    c.scale(1 - Math.abs(banco) * 0.25, 1);
     c.globalCompositeOperation = 'lighter';
-    const fuego = c.createRadialGradient(0, s * 0.55, 0, 0, s * 0.55, s * 0.6);
-    fuego.addColorStop(0, '#ffffff');
-    fuego.addColorStop(0.3, j.color);
-    fuego.addColorStop(1, rgba(j.color, 0));
-    c.fillStyle = fuego;
-    c.beginPath();
-    c.arc(0, s * 0.55, s * (0.5 + Math.random() * 0.1), 0, Math.PI * 2);
-    c.fill();
+    for (const mx of motores) {
+      const largo = s * (0.55 + Math.random() * 0.25);
+      const g = c.createLinearGradient(0, s * 0.55, 0, s * 0.55 + largo);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.3, '#ffd84a');
+      g.addColorStop(1, 'rgba(255,90,40,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(mx * s - s * 0.12, s * 0.55);
+      c.quadraticCurveTo(mx * s, s * 0.55 + largo * 1.2, mx * s + s * 0.12, s * 0.55);
+      c.fill();
+    }
     c.globalCompositeOperation = 'source-over';
-    c.fillStyle = '#1b1530';
-    c.strokeStyle = j.color;
-    c.lineWidth = Math.max(2, s * 0.08);
+    c.lineJoin = 'round';
+    c.lineWidth = Math.max(2, s * 0.07);
+    c.strokeStyle = TINTA;
+    c.fillStyle = oscuro;
+    const ala = {
+      0: [[-0.2, -0.1], [-1.15, 0.45], [-1.05, 0.62], [-0.25, 0.45]],
+      1: [[-0.25, -0.35], [-0.95, -0.05], [-0.95, 0.55], [-0.3, 0.5]],
+      2: [[-0.15, -0.5], [-1.2, 0.2], [-0.9, 0.35], [-0.2, 0.3]],
+    }[m];
     c.beginPath();
-    c.moveTo(0, -s);
-    c.lineTo(s * 0.35, s * 0.2);
-    c.lineTo(s * 1.1, s * 0.5);
-    c.lineTo(s * 0.3, s * 0.55);
-    c.lineTo(0, s * 0.4);
-    c.lineTo(-s * 0.3, s * 0.55);
-    c.lineTo(-s * 1.1, s * 0.5);
-    c.lineTo(-s * 0.35, s * 0.2);
+    ala.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x * s, y * s));
+    for (let i = ala.length - 1; i >= 0; i--) c.lineTo(-ala[i][0] * s, ala[i][1] * s);
     c.closePath();
     c.fill();
     c.stroke();
-    c.fillStyle = j.color;
+    c.fillStyle = claro;
+    for (const lado of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(lado * s * 0.5, s * 0.15);
+      c.lineTo(lado * s * 0.82, s * 0.34);
+      c.lineTo(lado * s * 0.82, s * 0.44);
+      c.lineTo(lado * s * 0.5, s * 0.26);
+      c.closePath();
+      c.fill();
+    }
+    c.fillStyle = '#3a3550';
+    for (const mx of motores) {
+      c.beginPath();
+      c.roundRect(mx * s - s * 0.13, s * 0.22, s * 0.26, s * 0.38, s * 0.08);
+      c.fill();
+      c.stroke();
+    }
+    const casco = c.createLinearGradient(-s * 0.3, 0, s * 0.3, 0);
+    casco.addColorStop(0, oscuro);
+    casco.addColorStop(0.45, claro);
+    casco.addColorStop(1, color);
+    c.fillStyle = casco;
     c.beginPath();
-    c.ellipse(0, -s * 0.25, s * 0.14, s * 0.3, 0, 0, Math.PI * 2);
+    c.moveTo(0, -s * 1.1);
+    c.bezierCurveTo(s * 0.32, -s * 0.6, s * 0.3, s * 0.3, s * 0.2, s * 0.55);
+    c.lineTo(-s * 0.2, s * 0.55);
+    c.bezierCurveTo(-s * 0.3, s * 0.3, -s * 0.32, -s * 0.6, 0, -s * 1.1);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    const vidrio = c.createLinearGradient(0, -s * 0.7, 0, -s * 0.1);
+    vidrio.addColorStop(0, '#e9fbff');
+    vidrio.addColorStop(1, '#2a7fa8');
+    c.fillStyle = vidrio;
+    c.beginPath();
+    c.ellipse(0, -s * 0.38, s * 0.13, s * 0.3, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.85)';
+    c.beginPath();
+    c.ellipse(-s * 0.04, -s * 0.48, s * 0.035, s * 0.1, 0, 0, Math.PI * 2);
+    c.fill();
+    const luz = Math.sin(this.reloj * 6) > 0;
+    const punta = ala[1];
+    c.fillStyle = luz ? '#ff4d4d' : '#5a1a1a';
+    c.beginPath();
+    c.arc(punta[0] * s, punta[1] * s, s * 0.07, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = luz ? '#1a5a2a' : '#4dff88';
+    c.beginPath();
+    c.arc(-punta[0] * s, punta[1] * s, s * 0.07, 0, Math.PI * 2);
     c.fill();
     c.restore();
     c.globalAlpha = 1;
-    const fs = Math.max(12, Math.round(this.h * 0.02));
-    c.font = `700 ${fs}px Orbitron, sans-serif`;
-    c.textAlign = 'center';
-    c.fillStyle = j.color;
-    c.fillText(j.nombre, p.x, p.y + s * 1.2 + fs);
+    rotulo(c, j.nombre, p.x, p.y + s * 1.6, { tam: Math.max(12, Math.round(this.h * 0.022)), color: j.color });
+  }
+
+  dibujarFondo(c) {
+    if (!this.fondo) {
+      const f = document.createElement('canvas');
+      f.width = this.canvas.width;
+      f.height = this.canvas.height;
+      const x = f.getContext('2d');
+      x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      const [c1, c2] = this.colores();
+      for (let i = 0; i < 3; i++) {
+        const nx = this.w * (0.15 + 0.32 * i + Math.random() * 0.1);
+        const ny = this.h * (0.3 + Math.random() * 0.4);
+        const r = this.h * (0.35 + Math.random() * 0.2);
+        const g = x.createRadialGradient(nx, ny, 0, nx, ny, r);
+        g.addColorStop(0, rgba(i % 2 ? c1 : c2, 0.2));
+        g.addColorStop(1, rgba(i % 2 ? c1 : c2, 0));
+        x.fillStyle = g;
+        x.fillRect(0, 0, this.w, this.h);
+      }
+      x.fillStyle = '#ffffff';
+      for (let i = 0; i < 180; i++) {
+        x.globalAlpha = Math.random() * 0.7 + 0.1;
+        const t = Math.random() * 1.6 + 0.4;
+        x.fillRect(Math.random() * this.w, Math.random() * this.h, t, t);
+      }
+      x.globalAlpha = 1;
+      const px = this.w * 0.83;
+      const py = this.h * 0.24;
+      const pr = this.h * 0.11;
+      const pg = x.createRadialGradient(px - pr * 0.4, py - pr * 0.4, pr * 0.1, px, py, pr);
+      pg.addColorStop(0, mezclar(c1, '#ffffff', 0.4));
+      pg.addColorStop(1, mezclar(c1, '#000000', 0.6));
+      x.fillStyle = pg;
+      x.beginPath();
+      x.arc(px, py, pr, 0, Math.PI * 2);
+      x.fill();
+      x.strokeStyle = 'rgba(255,255,255,0.45)';
+      x.lineWidth = 3;
+      x.beginPath();
+      x.ellipse(px, py, pr * 1.7, pr * 0.35, -0.35, 0, Math.PI * 2);
+      x.stroke();
+      this.fondo = f;
+    }
+    c.drawImage(this.fondo, 0, 0, this.w, this.h);
   }
 
   render() {
@@ -292,6 +401,7 @@ export class JuegoNave {
     fondo.addColorStop(1, '#02010a');
     c.fillStyle = fondo;
     c.fillRect(0, 0, this.w, this.h);
+    this.dibujarFondo(c);
     c.save();
     if (this.temblor > 0.02) c.translate(azar(-1, 1) * this.temblor * 14, azar(-1, 1) * this.temblor * 14);
     const pulso = this.pulso();
@@ -374,29 +484,23 @@ export class JuegoNave {
     c.globalCompositeOperation = 'source-over';
     for (const j of this.jugadores.values()) if (j.activo) this.dibujarNave(c, j);
     const fs = Math.max(14, Math.round(this.h * 0.035));
-    c.textAlign = 'center';
-    for (const t of this.textos) {
-      c.globalAlpha = limitar(t.vida * 2, 0, 1);
-      c.font = `900 ${fs}px Orbitron, sans-serif`;
-      c.fillStyle = t.color;
-      c.fillText(t.txt, t.x, t.y);
-    }
+    for (const t of this.textos) rotulo(c, t.txt, t.x, t.y, { tam: fs, color: t.color, alfa: limitar(t.vida * 2, 0, 1) });
     c.globalAlpha = 1;
     c.restore();
-    if (this.jugando && this.cancion) {
-      const dur = this.lista.length * this.compasDur;
-      c.fillStyle = 'rgba(255,255,255,0.12)';
-      c.fillRect(0, 0, this.w, 5);
-      c.fillStyle = c1;
-      c.fillRect(0, 0, this.w * limitar(this.t / dur, 0, 1), 5);
-      const f2 = Math.max(12, Math.round(this.h * 0.024));
-      c.font = `700 ${f2}px Orbitron, sans-serif`;
-      c.fillStyle = 'rgba(255,255,255,0.85)';
-      c.textAlign = 'left';
-      c.fillText(this.cancion.nombre, 16, f2 + 14);
-      c.textAlign = 'right';
-      const resto = Math.max(0, Math.ceil(dur - this.t));
-      c.fillText(`${Math.floor(resto / 60)}:${String(resto % 60).padStart(2, '0')}`, this.w - 16, f2 + 14);
+    if (this.cancion) {
+      const resto = this.restante != null ? this.restante : this.lista.length * this.compasDur - this.t;
+      hud(c, this.w, this.h, [`♪ ${this.cancion.nombre}`], [`⏱ ${reloj(resto)}`]);
     }
   }
 }
+
+export default {
+  id: 'nave',
+  nombre: 'Ruta Estelar',
+  color: '#13a8b8',
+  resumen: 'Pilota tu nave y atraviesa los aros al ritmo.',
+  como: 'Apunta el celular hacia donde quieres que vaya tu nave. Pasa por el centro de los aros y esquiva los asteroides.',
+  control: { tipo: 'apuntar', clave: 'nave', titulo: '🚀 CENTRAR', ayuda: 'Apunta al centro de la pantalla y toca aquí' },
+  crear: (canvas, audio) => new JuegoNave(canvas, audio.techno),
+  musica: (audio, opc) => audio.techno.tocar(cancionPorId(CANCION_POR_DIF[opc.dif] || 'ciudad')),
+};

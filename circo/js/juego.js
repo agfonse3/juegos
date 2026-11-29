@@ -1,4 +1,4 @@
-import { ajustarLienzo } from '../../comun/partida.js?v=1';
+import { ajustarLienzo, hud, reloj, rotulo } from '../../comun/dibujo.js?v=2';
 
 const G = 30;
 const ALTURA = 2.4;
@@ -30,11 +30,10 @@ export class JuegoCirco {
     this.restante = null;
     this.fondo = null;
     this.siguiente = 8;
-    window.addEventListener('resize', () => this.ajustar());
   }
 
-  ajustar() {
-    Object.assign(this, ajustarLienzo(this.canvas));
+  ajustar(ancho, alto) {
+    Object.assign(this, ajustarLienzo(this.canvas, ancho, alto));
     this.fondo = null;
   }
 
@@ -395,7 +394,7 @@ export class JuegoCirco {
       for (const o of visibles) this.dibujarObstaculo(c, o, ax + (o.x - this.distancia) * u, suelo, u, false);
       c.restore();
       const fs = Math.max(12, Math.round(Math.min(alto * 0.16, this.h * 0.03)));
-      c.font = `700 ${fs}px Orbitron, sans-serif`;
+      c.font = `700 ${fs}px Bungee, sans-serif`;
       c.textAlign = 'left';
       c.fillStyle = j.color;
       c.fillText(j.nombre, 12, top + fs * 1.3);
@@ -405,11 +404,7 @@ export class JuegoCirco {
       for (const t of this.textos) {
         if (t.token !== j.token) continue;
         c.globalAlpha = limitar(t.vida * 2, 0, 1);
-        c.textAlign = 'center';
-        c.font = `900 ${fs * 1.3}px Orbitron, sans-serif`;
-        c.fillStyle = t.color;
-        c.fillText(t.txt, ax, suelo - 3 * u + t.dy);
-        c.globalAlpha = 1;
+        rotulo(c, t.txt, ax, suelo - 3 * u + t.dy, { tam: Math.round(fs * 1.3), color: t.color, alfa: limitar(t.vida * 2, 0, 1) });
       }
       c.strokeStyle = 'rgba(255,255,255,0.08)';
       c.beginPath();
@@ -420,22 +415,28 @@ export class JuegoCirco {
     if (!this.carriles().length) {
       c.fillStyle = 'rgba(255,255,255,0.6)';
       c.textAlign = 'center';
-      c.font = `700 ${Math.round(this.h * 0.04)}px Orbitron, sans-serif`;
+      c.font = `700 ${Math.round(this.h * 0.04)}px Bungee, sans-serif`;
       c.fillText('Esperando acróbatas…', this.w / 2, this.h * 0.6);
     }
-    const fs = Math.max(13, Math.round(this.h * 0.03));
-    c.font = `700 ${fs}px Orbitron, sans-serif`;
-    c.fillStyle = 'rgba(0,0,0,0.45)';
-    c.beginPath();
-    c.roundRect(12, 10, this.w - 24, fs * 1.8, 10);
-    c.fill();
-    c.fillStyle = '#ffd400';
-    c.textAlign = 'left';
-    c.fillText(`🎪 ${Math.floor(this.distancia)} m`, 24, 10 + fs * 1.25);
-    if (this.restante != null) {
-      c.textAlign = 'right';
-      const s = Math.ceil(this.restante);
-      c.fillText(`⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, this.w - 24, 10 + fs * 1.25);
-    }
+    const s = this.restante != null ? reloj(this.restante) : null;
+    hud(c, this.w, this.h, [`${Math.floor(this.distancia)} METROS`], [s && `⏱ ${s}`]);
   }
 }
+
+export default {
+  id: 'circo',
+  nombre: 'Gran Circo',
+  color: '#e84a3c',
+  resumen: 'Salta los aros de fuego en monociclo.',
+  como: 'Levanta el celular de golpe (o toca ¡SALTA!) para saltar las vallas y pasar por el centro de los aros de fuego.',
+  control: { tipo: 'salto' },
+  crear: (canvas, audio) => new JuegoCirco(canvas, audio.sonido),
+  musica: (audio) =>
+    audio.sonido.musica({
+      bpm: 150,
+      melodia: [72, 71, 72, 76, 79, null, 76, null, 77, 76, 77, 81, 84, null, 81, null, 79, 78, 79, 83, 86, 84, 83, 81, 79, 77, 76, 74, 72, null, null, null],
+      bajo: [48, 55, 52, 55, 48, 55, 52, 55, 53, 60, 57, 60, 55, 62, 59, 62],
+      timbre: 'square',
+      vol: 0.03,
+    }),
+};
