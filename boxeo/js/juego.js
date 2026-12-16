@@ -1,5 +1,5 @@
-import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=2';
-import { barra, mezclar } from '../../comun/dibujo.js?v=2';
+import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=3';
+import { barra, mezclar } from '../../comun/dibujo.js?v=3';
 
 const ALMOHADAS = [[-0.78, 0.28], [0.78, 0.28], [-0.78, -0.42], [0.78, -0.42]];
 const DIF = { facil: { vida: 1500, cada: 1.3 }, normal: { vida: 2200, cada: 1.0 }, dificil: { vida: 3000, cada: 0.8 } };

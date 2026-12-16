@@ -1,4 +1,4 @@
-import { ajustarLienzo, hud, reloj, rotulo } from '../../comun/dibujo.js?v=2';
+import { ajustarLienzo, hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
 
 const MATERIALES = {
   madera: { vida: 60, color: '#c98b4a', borde: '#7a4a1e', puntos: 20 },

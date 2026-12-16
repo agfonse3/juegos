@@ -1,4 +1,4 @@
-import { ajustarLienzo, hud, reloj, rotulo, limitar, azar, TINTA } from './dibujo.js?v=2';
+import { ajustarLienzo, hud, reloj, rotulo, limitar, azar, TINTA } from './dibujo.js?v=3';
 
 export class JuegoBase {
   constructor(canvas, audio) {

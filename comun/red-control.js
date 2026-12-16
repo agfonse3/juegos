@@ -1,4 +1,4 @@
-import { asegurar, PEER_URLS, guardado } from './cargar.js?v=2';
+import { asegurar, PEER_URLS, guardado } from './cargar.js?v=3';
 
 const NOMBRES = ['Rayo', 'Nova', 'Pixel', 'Cometa', 'Turbo', 'Luna', 'Zafiro', 'Ninja', 'Eco', 'Chispa'];
 

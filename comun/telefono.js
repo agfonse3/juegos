@@ -1,7 +1,7 @@
-import { Control, vibrar, mantenerPantalla, limpiarCodigo } from './red-control.js?v=2';
-import { Apuntador, Movimiento, necesitaPermiso, pedirPermisos } from './sensor.js?v=2';
-import { guardado } from './cargar.js?v=2';
-import { MANDOS } from './controles.js?v=2';
+import { Control, vibrar, mantenerPantalla, limpiarCodigo } from './red-control.js?v=3';
+import { Apuntador, Movimiento, necesitaPermiso, pedirPermisos } from './sensor.js?v=3';
+import { guardado } from './cargar.js?v=3';
+import { MANDOS } from './controles.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 

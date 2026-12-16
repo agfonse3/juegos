@@ -1,5 +1,5 @@
-import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=2';
-import { pastilla } from '../../comun/dibujo.js?v=2';
+import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=3';
+import { pastilla } from '../../comun/dibujo.js?v=3';
 
 const SECTORES = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
 const VUELO = 0.3;

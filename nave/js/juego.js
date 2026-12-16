@@ -1,9 +1,14 @@
-import { ajustarLienzo, rgba, hud, reloj, rotulo, mezclar, TINTA } from '../../comun/dibujo.js?v=2';
-import { compases, duracionCompas, cancionPorId } from '../../corte/js/canciones.js?v=2';
+import { compases, duracionCompas, cancionPorId } from '../../corte/js/canciones.js?v=3';
+import { Juego3D, THREE, limitar, azar, neon, texturaCanvas, halo, entorno } from '../../comun/tres.js?v=3';
+import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
 
 const CANCION_POR_DIF = { facil: 'pulso', normal: 'ciudad', dificil: 'turbo' };
+const EX = 4; // escala horizontal
+const EY = 3.2; // escala vertical
+const LEJOS = 90;
+const R_ARO = 1.7;
+const N_ESTRELLAS = 700;
 
-const PROF = 4;
 const INTENSIDAD = { intro: 0.4, sube: 0.6, drop: 1, pausa: 0.35, final: 0.3 };
 export const DIFICULTADES = {
   facil: { id: 'facil', viaje: 2.6, cada: 2, rocas: 0, mover: 0.35 },
@@ -11,8 +16,6 @@ export const DIFICULTADES = {
   dificil: { id: 'dificil', viaje: 1.8, cada: 1, rocas: 0.22, mover: 0.6 },
 };
 
-const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
-const azar = (a, b) => a + Math.random() * (b - a);
 
 export function generarRuta(cancion, dif) {
   const lista = compases(cancion);
@@ -44,87 +47,169 @@ export function generarRuta(cancion, dif) {
   return cosas.sort((a, b) => a.t - b.t);
 }
 
-export class JuegoNave {
-  constructor(canvas, musica) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.musica = musica;
-    this.jugadores = new Map();
+
+function texturaNebulosa() {
+  return texturaCanvas(1024, 512, (c, w, h) => {
+    c.fillStyle = '#03020a';
+    c.fillRect(0, 0, w, h);
+    const manchas = [['#5b2bff', 0.14], ['#ff2fd6', 0.08], ['#21f0ff', 0.06], ['#2b0f5a', 0.25]];
+    for (let i = 0; i < 40; i++) {
+      const [color, a] = manchas[i % manchas.length];
+      const x = Math.random() * w;
+      const y = h * 0.5 + (Math.random() - 0.5) * h * 0.7;
+      const r = 60 + Math.random() * 200;
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, color + Math.round(a * 255).toString(16).padStart(2, '0'));
+      g.addColorStop(1, color + '00');
+      c.fillStyle = g;
+      c.fillRect(0, 0, w, h);
+    }
+    for (let i = 0; i < 600; i++) {
+      c.fillStyle = `rgba(255,255,255,${Math.random() * 0.8})`;
+      c.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5);
+    }
+  });
+}
+
+export class JuegoNave extends Juego3D {
+  constructor(canvas, audio) {
+    super(canvas, audio, { fov: 60, lejos: 400, brillo: { fuerza: 0.6, radio: 0.45, umbral: 0.85 } });
+    this.musica = audio.techno;
     this.cosas = [];
-    this.activos = [];
-    this.chispas = [];
-    this.textos = [];
-    this.estrellas = [];
+    this.vivos = [];
     this.idx = 0;
     this.t = 0;
-    this.reloj = 0;
-    this.jugando = false;
     this.cancion = null;
     this.viaje = 2.2;
-    this.temblor = 0;
-    this.restante = null;
-    for (let i = 0; i < 260; i++) this.estrellas.push({ x: azar(-1, 1), y: azar(-1, 1), z: Math.random() * 3 });
+    this.armarEscena();
   }
 
-  ajustar(ancho, alto) {
-    Object.assign(this, ajustarLienzo(this.canvas, ancho, alto));
-    this.cx = this.w / 2;
-    this.cy = this.h * 0.5;
-    this.r0 = Math.min(this.h, this.w * 0.6) * 0.17;
+  armarEscena() {
+    const e = this.escena;
+    const fondo = texturaNebulosa();
+    fondo.mapping = THREE.EquirectangularReflectionMapping;
+    e.background = fondo;
+    e.environment = entorno();
+    e.environmentIntensity = 0.5;
+    e.fog = new THREE.Fog('#05030f', 60, 120);
+    this.camara.position.set(0, 1.4, 7.5);
+    this.camara.lookAt(0, 0, -30);
+    e.add(new THREE.HemisphereLight('#a8b8ff', '#301040', 1.2));
+    const luz = new THREE.DirectionalLight('#ffffff', 2);
+    luz.position.set(3, 6, 8);
+    e.add(luz);
+    // estrellas que pasan volando
+    const pos = new Float32Array(N_ESTRELLAS * 3);
+    for (let i = 0; i < N_ESTRELLAS; i++) pos.set([azar(-40, 40), azar(-25, 25), azar(-LEJOS - 30, 10)], i * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.estrellas = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#cfd8ff', size: 0.18, toneMapped: false, transparent: true, opacity: 0.9 }));
+    e.add(this.estrellas);
+    // piezas compartidas
+    this.geoAro = new THREE.TorusGeometry(R_ARO, 0.11, 12, 48);
+    this.geoDisco = new THREE.CircleGeometry(R_ARO, 40);
+    this.matDisco = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide });
+    this.geoRoca = new THREE.IcosahedronGeometry(0.9, 1);
+    const p = this.geoRoca.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const v = new THREE.Vector3().fromBufferAttribute(p, i);
+      v.multiplyScalar(azar(0.8, 1.2));
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    this.geoRoca.computeVertexNormals();
+    this.matRoca = new THREE.MeshStandardMaterial({ color: '#7a6a5e', roughness: 0.95, flatShading: true, emissive: '#ff5a1a', emissiveIntensity: 0.15 });
+    this.matAro = [neon('#21f0ff', 1.5), neon('#ff2fd6', 1.5), neon('#ffd84a', 1.8)];
+    this.carril = [];
+    for (let i = 0; i < 2; i++) {
+      const g = new THREE.Group();
+      for (let k = 0; k < 30; k++) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.6), neon(i ? '#ff2fd6' : '#21f0ff', 1.4));
+        m.position.set(i ? 9 : -9, -5, -k * 4);
+        g.add(m);
+      }
+      e.add(g);
+      this.carril.push(g);
+    }
+  }
+
+  crearNave(color) {
+    const g = new THREE.Group();
+    const casco = new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.25, clearcoat: 1 });
+    const gris = new THREE.MeshStandardMaterial({ color: '#d7dbe6', metalness: 0.8, roughness: 0.3 });
+    const cuerpo = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.9, 12).rotateX(-Math.PI / 2), casco);
+    cuerpo.position.z = -0.2;
+    const cabina = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), new THREE.MeshPhysicalMaterial({ color: '#9fe8ff', metalness: 0.2, roughness: 0.05, transmission: 0.3, clearcoat: 1 }));
+    cabina.scale.set(1, 0.7, 1.6);
+    cabina.position.set(0, 0.2, -0.15);
+    const ala = new THREE.Shape();
+    ala.moveTo(0, 0.5);
+    ala.lineTo(1.3, -0.3);
+    ala.lineTo(1.3, -0.55);
+    ala.lineTo(0, -0.4);
+    const geoAla = new THREE.ExtrudeGeometry(ala, { depth: 0.05, bevelEnabled: false }).rotateX(Math.PI / 2);
+    for (const l of [-1, 1]) {
+      const a = new THREE.Mesh(geoAla, gris);
+      a.scale.x = l;
+      a.position.set(0, 0, 0.35);
+      g.add(a);
+      const punta = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.5), neon(color, 2.2));
+      punta.position.set(l * 1.3, 0, 0.75);
+      g.add(punta);
+    }
+    const aleta = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45, 0.5), casco);
+    aleta.position.set(0, 0.28, 0.55);
+    const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.3, 14).rotateX(Math.PI / 2), gris);
+    motor.position.z = 0.85;
+    const fuego = new THREE.Mesh(new THREE.CircleGeometry(0.19, 16), neon(color, 3));
+    fuego.position.z = 1.01;
+    const h = halo(color, 1.2, 0.6);
+    h.position.z = 1.1;
+    g.add(cuerpo, cabina, aleta, motor, fuego, h);
+    g.scale.setScalar(1.1);
+    this.escena.add(g);
+    return { g, halo: h };
   }
 
   preparar(opc) {
     const cancion = cancionPorId(CANCION_POR_DIF[opc.dif] || 'ciudad');
     this.cancion = cancion;
-    this.fondo = null;
     const dif = DIFICULTADES[opc.dif] || DIFICULTADES.normal;
     this.viaje = dif.viaje;
+    for (const a of this.vivos) this.escena.remove(a.m);
     this.cosas = generarRuta(cancion, dif);
     this.lista = compases(cancion);
     this.compasDur = duracionCompas(cancion);
     this.idx = 0;
-    this.activos = [];
-    this.chispas = [];
-    this.textos = [];
+    this.vivos = [];
     this.t = 0;
     this.total = this.cosas.filter((c) => c.tipo !== 'roca').length;
+    this.matAro[0].color.set(cancion.colores[0]).multiplyScalar(1.5);
+    this.matAro[1].color.set(cancion.colores[1]).multiplyScalar(1.5);
     for (const j of this.jugadores.values()) Object.assign(j, { puntos: 0, racha: 0, mejor: 0, aros: 0 });
   }
 
-  jugador(token, datos) {
-    let j = this.jugadores.get(token);
-    if (!j) {
-      j = { token, nombre: '', color: '#fff', activo: true, tx: 0, ty: 0, x: 0, y: 0, vx: 0, puntos: 0, racha: 0, mejor: 0, aros: 0, visto: 0, golpe: 0 };
-      this.jugadores.set(token, j);
-    }
-    Object.assign(j, datos);
-    return j;
+  nuevoJugador() {
+    return { tx: 0, ty: 0, vx: 0, vy: 0, racha: 0, mejor: 0, aros: 0, golpe: 0, nave: null, px: 0, py: 0 };
+  }
+
+  alEntrar(j) {
+    j.nave = this.crearNave(j.color);
   }
 
   quitar(token) {
-    this.jugadores.delete(token);
+    const j = this.jugadores.get(token);
+    if (j && j.nave) this.escena.remove(j.nave.g);
+    super.quitar(token);
   }
 
-  mensaje(token, m) {
-    const j = this.jugadores.get(token);
-    if (!j || m.t !== 'p') return;
-    j.visto = performance.now();
+  alMensaje(j, m) {
+    if (m.t !== 'p') return;
     j.tx = limitar((Number(m.x) || 0) * 1.1, -1.1, 1.1);
     j.ty = limitar((Number(m.y) || 0) * 1.1, -1, 1);
   }
 
-  puntajes() {
-    return [...this.jugadores.values()].map((j) => ({
-      token: j.token,
-      puntos: j.puntos,
-      extra: j.racha > 1 ? `racha ${j.racha}` : '',
-      detalle: `${j.aros} aros · mejor racha ${j.mejor} · ${this.total ? Math.round((j.aros / this.total) * 100) : 0}%`,
-    }));
-  }
-
-  proyectar(x, y, z) {
-    const s = 1 / (1 + z * PROF);
-    return { x: this.cx + x * this.w * 0.36 * s, y: this.cy - y * this.h * 0.36 * s, s };
+  detalle(j) {
+    return `${j.aros} aros · mejor racha ${j.mejor} · ${this.total ? Math.round((j.aros / this.total) * 100) : 0}%`;
   }
 
   seccion() {
@@ -133,364 +218,157 @@ export class JuegoNave {
     return (this.lista[b] && this.lista[b].seccion) || 'final';
   }
 
+  pulso() {
+    if (!this.cancion) return 0.2;
+    const beat = 60 / this.cancion.bpm;
+    const f = ((((this.jugando ? this.t : this.reloj) / beat) % 1) + 1) % 1;
+    return Math.exp(-f * 5) * (this.seccion() === 'pausa' ? 0.3 : 1);
+  }
+
+  demo(k) {
+    let i = 0;
+    for (const j of this.jugadores.values()) {
+      j.tx = i ? Math.sin(k * 0.08) * 0.6 : -0.5;
+      j.ty = i++ ? 0.3 : Math.cos(k * 0.1) * 0.3;
+    }
+  }
+
+  crearCosa(c) {
+    let m;
+    if (c.tipo === 'roca') {
+      m = new THREE.Mesh(this.geoRoca, this.matRoca);
+    } else {
+      m = new THREE.Group();
+      const aro = new THREE.Mesh(this.geoAro, c.tipo === 'oro' ? this.matAro[2] : this.matAro[this.idx % 2]);
+      m.add(aro, new THREE.Mesh(this.geoDisco, this.matDisco));
+      if (c.tipo === 'oro') {
+        const h = halo('#ffd84a', 6, 0.5);
+        m.add(h);
+      }
+    }
+    m.position.set(c.x * EX, c.y * EY, -LEJOS);
+    this.escena.add(m);
+    return m;
+  }
+
   actualizar(dt) {
-    this.reloj += dt;
+    this.actualizarComun(dt);
     if (this.jugando) this.t = this.musica.tiempo();
     const k = 1 - Math.exp(-dt * 10);
     for (const j of this.jugadores.values()) {
-      const nx = j.x + (j.tx - j.x) * k;
-      j.vx = (nx - j.x) / Math.max(dt, 1e-3);
-      j.x = nx;
-      j.y += (j.ty - j.y) * k;
+      const nx = j.px + (j.tx - j.px) * k;
+      const ny = j.py + (j.ty - j.py) * k;
+      j.vx = (nx - j.px) / Math.max(dt, 1e-3);
+      j.vy = (ny - j.py) / Math.max(dt, 1e-3);
+      j.px = nx;
+      j.py = ny;
       j.golpe = Math.max(0, j.golpe - dt);
+      if (!j.nave) continue;
+      const g = j.nave.g;
+      g.visible = j.activo && !(j.golpe > 0 && Math.floor(this.reloj * 16) % 2);
+      g.position.set(j.px * EX, j.py * EY + Math.sin(this.reloj * 3 + j.px) * 0.05, 0);
+      g.rotation.set(limitar(j.vy * 0.12, -0.5, 0.5), -limitar(j.vx * 0.06, -0.3, 0.3), -limitar(j.vx * 0.35, -1, 1));
+      j.nave.halo.scale.setScalar(1.1 + Math.random() * 0.4);
     }
     if (this.jugando) {
       while (this.idx < this.cosas.length && this.cosas[this.idx].t - this.t <= this.viaje) {
-        this.activos.push({ ...this.cosas[this.idx++], hecho: false, giro: Math.random() * 6 });
+        const c = this.cosas[this.idx++];
+        this.vivos.push({ ...c, hecho: false, giro: Math.random() * 6, m: this.crearCosa(c), fin: 0 });
       }
     }
-    const naves = [...this.jugadores.values()].filter((j) => j.activo);
-    for (const a of this.activos) {
+    const naves = this.activos();
+    const pulso = this.pulso();
+    for (const a of this.vivos) {
       a.z = (a.t - this.t) / this.viaje;
       a.giro += dt;
+      if (a.fin > 0) {
+        a.fin -= dt;
+        a.m.scale.setScalar(1 + (0.18 - a.fin) * 0.8);
+        continue;
+      }
+      a.m.position.z = -a.z * LEJOS;
+      if (a.tipo === 'roca') a.m.rotation.set(a.giro, a.giro * 0.7, 0);
+      else a.m.scale.setScalar(1 + pulso * 0.08);
       if (a.hecho || a.z > 0) continue;
       a.hecho = true;
       if (a.tipo === 'roca') {
         for (const j of naves) {
-          if (Math.hypot(j.x - a.x, j.y - a.y) < 0.28 && j.golpe <= 0) {
+          if (Math.hypot(j.px - a.x, j.py - a.y) < 0.28 && j.golpe <= 0) {
             j.golpe = 1;
             j.racha = 0;
             j.puntos = Math.max(0, j.puntos - 100);
             this.temblor = 1;
-            this.explosion(a, '#ff7b2f');
+            this.chispas3d.emitir(a.m.position.clone(), '#ff7b2f', 40, { vel: 6, vida: 0.6, tam: 0.12, grav: 0, brillo: 2.5 });
+            this.texto3D(a.m.position.clone().add(new THREE.Vector3(0, 1, 0)), '-100', '#ff4d6d', 0.9);
             this.musica.mina();
-            this.enviar(j.token, { t: 'fx', k: 'roca', puntos: j.puntos });
+            this.avisar(j, 'malo');
           }
         }
         continue;
       }
       let alguno = false;
       for (const j of naves) {
-        if (Math.hypot((j.x - a.x) * 1.0, (j.y - a.y) * 1.25) < 0.42) {
+        if (Math.hypot(j.px - a.x, (j.py - a.y) * 1.25) < 0.42) {
           alguno = true;
           j.racha++;
           j.mejor = Math.max(j.mejor, j.racha);
           j.aros++;
           const pts = (a.tipo === 'oro' ? 300 : 100) * Math.min(5, 1 + Math.floor(j.racha / 8));
           j.puntos += pts;
-          const p = this.proyectar(j.x, j.y, 0);
-          this.textos.push({ x: p.x, y: p.y - this.r0 * 0.6, txt: `+${pts}`, color: j.color, vida: 0.8 });
-          this.enviar(j.token, { t: 'fx', k: 'aro', puntos: j.puntos, racha: j.racha });
+          this.texto3D(new THREE.Vector3(j.px * EX, j.py * EY + 1.2, 0), `+${pts}`, j.color, 0.8);
+          this.avisar(j, 'aro', { racha: j.racha });
         } else if (j.racha) {
           j.racha = 0;
-          this.enviar(j.token, { t: 'fx', k: 'fallo', puntos: j.puntos });
+          this.avisar(j, 'fallo');
         }
       }
       if (alguno) {
         const mejor = Math.max(...naves.map((j) => j.racha));
         this.musica.corte(mejor, a.tipo === 'oro');
-        this.explosion(a, a.tipo === 'oro' ? '#ffd84a' : this.colores()[0]);
-      }
-      a.paso = alguno;
-    }
-    this.activos = this.activos.filter((a) => a.z > -0.18);
-    const vel = this.jugando ? 1.2 + (this.seccion() === 'drop' ? 0.8 : 0) : 0.4;
-    for (const e of this.estrellas) {
-      e.z -= dt * vel;
-      if (e.z <= 0.02) {
-        e.z = 3;
-        e.x = azar(-1, 1);
-        e.y = azar(-1, 1);
+        this.chispas3d.emitir(a.m.position.clone(), a.tipo === 'oro' ? '#ffd84a' : this.cancion ? this.cancion.colores[0] : '#21f0ff', 40, { vel: 5, vida: 0.5, tam: 0.08, grav: 0, brillo: 2.5 });
+        a.fin = 0.18;
+        a.paso = true;
       }
     }
-    for (const c of this.chispas) {
-      c.x += c.vx * dt;
-      c.y += c.vy * dt;
-      c.vida -= dt;
+    const quedan = [];
+    for (const a of this.vivos) {
+      if ((a.fin <= 0 && a.z < -0.08) || (a.paso && a.fin <= 0)) this.escena.remove(a.m);
+      else quedan.push(a);
     }
-    this.chispas = this.chispas.filter((c) => c.vida > 0);
-    for (const t of this.textos) {
-      t.y -= this.h * 0.05 * dt;
-      t.vida -= dt;
+    this.vivos = quedan;
+    // estrellas y líneas laterales
+    const sec = this.seccion();
+    const vel = this.jugando ? 40 + (sec === 'drop' ? 35 : 0) : 12;
+    const p = this.estrellas.geometry.getAttribute('position');
+    for (let i = 0; i < N_ESTRELLAS; i++) {
+      let z = p.getZ(i) + vel * dt;
+      if (z > 10) z -= LEJOS + 40;
+      p.setZ(i, z);
     }
-    this.textos = this.textos.filter((t) => t.vida > 0);
-    this.temblor *= Math.exp(-dt * 7);
-  }
-
-  explosion(a, color) {
-    const p = this.proyectar(a.x, a.y, 0);
-    for (let i = 0; i < 24; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const v = this.h * azar(0.3, 1);
-      this.chispas.push({ x: p.x, y: p.y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, vida: azar(0.3, 0.6), color });
-    }
-  }
-
-  colores() {
-    return this.cancion ? this.cancion.colores : ['#9d7bff', '#21f0ff'];
-  }
-
-  pulso() {
-    if (!this.jugando || !this.cancion) return 0.2;
-    const beat = 60 / this.cancion.bpm;
-    const f = (((this.t / beat) % 1) + 1) % 1;
-    return Math.exp(-f * 5) * (this.seccion() === 'pausa' ? 0.3 : 1);
-  }
-
-  modelo(j) {
-    let h = 0;
-    for (const ch of j.token) h = (h * 31 + ch.charCodeAt(0)) | 0;
-    return Math.abs(h) % 3;
-  }
-
-  dibujarNave(c, j) {
-    const p = this.proyectar(j.x, j.y, 0);
-    const s = this.r0 * 0.6;
-    const banco = limitar(j.vx * 0.22, -0.55, 0.55);
-    const fuera = performance.now() - j.visto > 3000;
-    const parpadeo = j.golpe > 0 && Math.floor(this.reloj * 14) % 2;
-    const color = j.color;
-    const claro = mezclar(color, '#ffffff', 0.45);
-    const oscuro = mezclar(color, '#000000', 0.35);
-    const m = this.modelo(j);
-    const motores = m === 1 ? [-0.32, 0.32] : m === 2 ? [0] : [-0.22, 0.22];
-    c.save();
-    c.globalAlpha = fuera ? 0.35 : parpadeo ? 0.3 : 1;
-    c.translate(p.x, p.y);
-    c.rotate(banco);
-    c.scale(1 - Math.abs(banco) * 0.25, 1);
-    c.globalCompositeOperation = 'lighter';
-    for (const mx of motores) {
-      const largo = s * (0.55 + Math.random() * 0.25);
-      const g = c.createLinearGradient(0, s * 0.55, 0, s * 0.55 + largo);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.3, '#ffd84a');
-      g.addColorStop(1, 'rgba(255,90,40,0)');
-      c.fillStyle = g;
-      c.beginPath();
-      c.moveTo(mx * s - s * 0.12, s * 0.55);
-      c.quadraticCurveTo(mx * s, s * 0.55 + largo * 1.2, mx * s + s * 0.12, s * 0.55);
-      c.fill();
-    }
-    c.globalCompositeOperation = 'source-over';
-    c.lineJoin = 'round';
-    c.lineWidth = Math.max(2, s * 0.07);
-    c.strokeStyle = TINTA;
-    c.fillStyle = oscuro;
-    const ala = {
-      0: [[-0.2, -0.1], [-1.15, 0.45], [-1.05, 0.62], [-0.25, 0.45]],
-      1: [[-0.25, -0.35], [-0.95, -0.05], [-0.95, 0.55], [-0.3, 0.5]],
-      2: [[-0.15, -0.5], [-1.2, 0.2], [-0.9, 0.35], [-0.2, 0.3]],
-    }[m];
-    c.beginPath();
-    ala.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x * s, y * s));
-    for (let i = ala.length - 1; i >= 0; i--) c.lineTo(-ala[i][0] * s, ala[i][1] * s);
-    c.closePath();
-    c.fill();
-    c.stroke();
-    c.fillStyle = claro;
-    for (const lado of [-1, 1]) {
-      c.beginPath();
-      c.moveTo(lado * s * 0.5, s * 0.15);
-      c.lineTo(lado * s * 0.82, s * 0.34);
-      c.lineTo(lado * s * 0.82, s * 0.44);
-      c.lineTo(lado * s * 0.5, s * 0.26);
-      c.closePath();
-      c.fill();
-    }
-    c.fillStyle = '#3a3550';
-    for (const mx of motores) {
-      c.beginPath();
-      c.roundRect(mx * s - s * 0.13, s * 0.22, s * 0.26, s * 0.38, s * 0.08);
-      c.fill();
-      c.stroke();
-    }
-    const casco = c.createLinearGradient(-s * 0.3, 0, s * 0.3, 0);
-    casco.addColorStop(0, oscuro);
-    casco.addColorStop(0.45, claro);
-    casco.addColorStop(1, color);
-    c.fillStyle = casco;
-    c.beginPath();
-    c.moveTo(0, -s * 1.1);
-    c.bezierCurveTo(s * 0.32, -s * 0.6, s * 0.3, s * 0.3, s * 0.2, s * 0.55);
-    c.lineTo(-s * 0.2, s * 0.55);
-    c.bezierCurveTo(-s * 0.3, s * 0.3, -s * 0.32, -s * 0.6, 0, -s * 1.1);
-    c.closePath();
-    c.fill();
-    c.stroke();
-    const vidrio = c.createLinearGradient(0, -s * 0.7, 0, -s * 0.1);
-    vidrio.addColorStop(0, '#e9fbff');
-    vidrio.addColorStop(1, '#2a7fa8');
-    c.fillStyle = vidrio;
-    c.beginPath();
-    c.ellipse(0, -s * 0.38, s * 0.13, s * 0.3, 0, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    c.fillStyle = 'rgba(255,255,255,0.85)';
-    c.beginPath();
-    c.ellipse(-s * 0.04, -s * 0.48, s * 0.035, s * 0.1, 0, 0, Math.PI * 2);
-    c.fill();
-    const luz = Math.sin(this.reloj * 6) > 0;
-    const punta = ala[1];
-    c.fillStyle = luz ? '#ff4d4d' : '#5a1a1a';
-    c.beginPath();
-    c.arc(punta[0] * s, punta[1] * s, s * 0.07, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = luz ? '#1a5a2a' : '#4dff88';
-    c.beginPath();
-    c.arc(-punta[0] * s, punta[1] * s, s * 0.07, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
-    c.globalAlpha = 1;
-    rotulo(c, j.nombre, p.x, p.y + s * 1.6, { tam: Math.max(12, Math.round(this.h * 0.022)), color: j.color });
-  }
-
-  dibujarFondo(c) {
-    if (!this.fondo) {
-      const f = document.createElement('canvas');
-      f.width = this.canvas.width;
-      f.height = this.canvas.height;
-      const x = f.getContext('2d');
-      x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      const [c1, c2] = this.colores();
-      for (let i = 0; i < 3; i++) {
-        const nx = this.w * (0.15 + 0.32 * i + Math.random() * 0.1);
-        const ny = this.h * (0.3 + Math.random() * 0.4);
-        const r = this.h * (0.35 + Math.random() * 0.2);
-        const g = x.createRadialGradient(nx, ny, 0, nx, ny, r);
-        g.addColorStop(0, rgba(i % 2 ? c1 : c2, 0.2));
-        g.addColorStop(1, rgba(i % 2 ? c1 : c2, 0));
-        x.fillStyle = g;
-        x.fillRect(0, 0, this.w, this.h);
-      }
-      x.fillStyle = '#ffffff';
-      for (let i = 0; i < 180; i++) {
-        x.globalAlpha = Math.random() * 0.7 + 0.1;
-        const t = Math.random() * 1.6 + 0.4;
-        x.fillRect(Math.random() * this.w, Math.random() * this.h, t, t);
-      }
-      x.globalAlpha = 1;
-      const px = this.w * 0.83;
-      const py = this.h * 0.24;
-      const pr = this.h * 0.11;
-      const pg = x.createRadialGradient(px - pr * 0.4, py - pr * 0.4, pr * 0.1, px, py, pr);
-      pg.addColorStop(0, mezclar(c1, '#ffffff', 0.4));
-      pg.addColorStop(1, mezclar(c1, '#000000', 0.6));
-      x.fillStyle = pg;
-      x.beginPath();
-      x.arc(px, py, pr, 0, Math.PI * 2);
-      x.fill();
-      x.strokeStyle = 'rgba(255,255,255,0.45)';
-      x.lineWidth = 3;
-      x.beginPath();
-      x.ellipse(px, py, pr * 1.7, pr * 0.35, -0.35, 0, Math.PI * 2);
-      x.stroke();
-      this.fondo = f;
-    }
-    c.drawImage(this.fondo, 0, 0, this.w, this.h);
-  }
-
-  render() {
-    const c = this.ctx;
-    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'source-over';
-    const [c1, c2] = this.colores();
-    const fondo = c.createRadialGradient(this.cx, this.cy, 0, this.cx, this.cy, this.h);
-    fondo.addColorStop(0, '#1a0b3a');
-    fondo.addColorStop(1, '#02010a');
-    c.fillStyle = fondo;
-    c.fillRect(0, 0, this.w, this.h);
-    this.dibujarFondo(c);
-    c.save();
-    if (this.temblor > 0.02) c.translate(azar(-1, 1) * this.temblor * 14, azar(-1, 1) * this.temblor * 14);
-    const pulso = this.pulso();
-    c.globalCompositeOperation = 'lighter';
-    c.strokeStyle = '#ffffff';
-    for (const e of this.estrellas) {
-      const s1 = 1 / e.z;
-      const s2 = 1 / (e.z + 0.12);
-      const x1 = this.cx + e.x * this.w * 0.5 * s1;
-      const y1 = this.cy + e.y * this.h * 0.5 * s1;
-      if (x1 < 0 || x1 > this.w || y1 < 0 || y1 > this.h) continue;
-      c.globalAlpha = limitar(1 - e.z / 3, 0, 1) * 0.8;
-      c.lineWidth = Math.min(3, s1 * 0.6);
-      c.beginPath();
-      c.moveTo(x1, y1);
-      c.lineTo(this.cx + e.x * this.w * 0.5 * s2, this.cy + e.y * this.h * 0.5 * s2);
-      c.stroke();
-    }
-    for (let i = this.activos.length - 1; i >= 0; i--) {
-      const a = this.activos[i];
-      if (a.z > 1.05) continue;
-      const p = this.proyectar(a.x, a.y, Math.max(a.z, -0.15));
-      let alfa = limitar((1 - a.z) / 0.15, 0, 1);
-      if (a.z < 0) alfa *= limitar(1 + a.z / 0.18, 0, 1) * (a.paso ? 1 : 0.4);
-      if (a.tipo === 'roca') {
-        c.globalCompositeOperation = 'source-over';
-        c.globalAlpha = alfa;
-        const r = this.r0 * 0.45 * p.s;
-        c.save();
-        c.translate(p.x, p.y);
-        c.rotate(a.giro);
-        c.fillStyle = '#6b5a4a';
-        c.strokeStyle = '#ff7b2f';
-        c.lineWidth = 2;
-        c.beginPath();
-        for (let k = 0; k < 9; k++) {
-          const ang = (k / 9) * Math.PI * 2;
-          const rr = r * (0.75 + ((k * 37) % 10) / 40);
-          c[k ? 'lineTo' : 'moveTo'](Math.cos(ang) * rr, Math.sin(ang) * rr);
-        }
-        c.closePath();
-        c.fill();
-        c.stroke();
-        c.restore();
-        c.globalCompositeOperation = 'lighter';
-        continue;
-      }
-      const color = a.tipo === 'oro' ? '#ffd84a' : i % 2 ? c1 : c2;
-      const r = this.r0 * p.s;
-      for (const [ancho, al] of [[r * 0.22, 0.12], [r * 0.1, 0.35], [Math.max(2, r * 0.04), 1]]) {
-        c.globalAlpha = alfa * al * (0.7 + pulso * 0.3);
-        c.strokeStyle = color;
-        c.lineWidth = ancho;
-        c.beginPath();
-        c.ellipse(p.x, p.y, r, r * 0.8, 0, 0, Math.PI * 2);
-        c.stroke();
-      }
-      if (a.z > 0 && a.z < 0.5) {
-        const q = this.proyectar(a.x, a.y, 0);
-        c.globalAlpha = (1 - a.z / 0.5) * 0.25;
-        c.strokeStyle = color;
-        c.lineWidth = 1.5;
-        c.setLineDash([6, 6]);
-        c.beginPath();
-        c.ellipse(q.x, q.y, this.r0, this.r0 * 0.8, 0, 0, Math.PI * 2);
-        c.stroke();
-        c.setLineDash([]);
+    p.needsUpdate = true;
+    for (const c of this.carril) {
+      for (const m of c.children) {
+        m.position.z += vel * dt;
+        if (m.position.z > 10) m.position.z -= 120;
       }
     }
-    for (const ch of this.chispas) {
-      c.globalAlpha = limitar(ch.vida * 2, 0, 1);
-      c.strokeStyle = ch.color;
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(ch.x, ch.y);
-      c.lineTo(ch.x - ch.vx * 0.03, ch.y - ch.vy * 0.03);
-      c.stroke();
+    if (this.pase) this.pase.strength = 0.5 + pulso * (sec === 'drop' ? 0.35 : 0.1);
+  }
+
+  dibujar2D(c) {
+    const { w, h } = this;
+    const fs = Math.max(11, Math.round(h * 0.022));
+    for (const j of this.activos()) {
+      if (!j.nave) continue;
+      const p = this.aPantalla(new THREE.Vector3(j.px * EX, j.py * EY - 0.9, 0));
+      rotulo(c, j.racha > 1 ? `${j.nombre} · ${j.racha}` : j.nombre, p.x, p.y + fs, { tam: fs, color: j.color, alfa: performance.now() - j.visto > 3000 ? 0.4 : 1 });
     }
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'source-over';
-    for (const j of this.jugadores.values()) if (j.activo) this.dibujarNave(c, j);
-    const fs = Math.max(14, Math.round(this.h * 0.035));
-    for (const t of this.textos) rotulo(c, t.txt, t.x, t.y, { tam: fs, color: t.color, alfa: limitar(t.vida * 2, 0, 1) });
-    c.globalAlpha = 1;
-    c.restore();
-    if (this.cancion) {
-      const resto = this.restante != null ? this.restante : this.lista.length * this.compasDur - this.t;
-      hud(c, this.w, this.h, [`♪ ${this.cancion.nombre}`], [`⏱ ${reloj(resto)}`]);
-    }
+    if (this.cancion) hud(c, w, h, [`🚀 ${this.cancion.nombre}`], [this.restante != null ? `⏱ ${reloj(this.restante)}` : null]);
+  }
+
+  destruir() {
+    for (const g of [this.geoAro, this.geoDisco, this.geoRoca]) g.dispose();
+    super.destruir();
   }
 }
 
@@ -498,9 +376,9 @@ export default {
   id: 'nave',
   nombre: 'Ruta Estelar',
   color: '#13a8b8',
-  resumen: 'Pilota tu nave y atraviesa los aros al ritmo.',
-  como: 'Apunta el celular hacia donde quieres que vaya tu nave. Pasa por el centro de los aros y esquiva los asteroides.',
+  resumen: 'Pilota tu nave por el espacio y atraviesa los anillos al ritmo.',
+  como: 'Apunta el celular hacia donde quieres que vaya tu nave. Pasa por el centro de los anillos (los dorados valen triple) y esquiva los asteroides.',
   control: { tipo: 'apuntar', clave: 'nave', titulo: '🚀 CENTRAR', ayuda: 'Apunta al centro de la pantalla y toca aquí' },
-  crear: (canvas, audio) => new JuegoNave(canvas, audio.techno),
+  crear: (canvas, audio) => new JuegoNave(canvas, audio),
   musica: (audio, opc) => audio.techno.tocar(cancionPorId(CANCION_POR_DIF[opc.dif] || 'ciudad')),
 };

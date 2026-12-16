@@ -1,4 +1,4 @@
-import { asegurar, PEER_URLS, QR_URLS } from './cargar.js?v=2';
+import { asegurar, PEER_URLS, QR_URLS } from './cargar.js?v=3';
 
 const CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const TIEMPO_SIN_SENAL = 8000;

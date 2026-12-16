@@ -1,5 +1,5 @@
-import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=2';
-import { pastilla, mezclar } from '../../comun/dibujo.js?v=2';
+import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=3';
+import { pastilla, mezclar } from '../../comun/dibujo.js?v=3';
 
 const PECES = [
   { nombre: 'Sardina', puntos: 50, color: '#9ab6d6', tam: 0.6, vel: 0.16, fuerza: 0.5, prob: 0.35 },

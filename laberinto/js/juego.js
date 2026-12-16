@@ -1,5 +1,5 @@
-import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=2';
-import { mezclar } from '../../comun/dibujo.js?v=2';
+import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=3';
+import { mezclar } from '../../comun/dibujo.js?v=3';
 
 const R = 0.27;
 const PREMIOS = [300, 220, 160, 120, 100, 80, 60, 50];

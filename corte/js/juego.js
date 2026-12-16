@@ -1,27 +1,25 @@
-import { compases, duracionCompas, cancionPorId, DIFICULTADES } from './canciones.js?v=2';
-import { generarMapa } from './mapa.js?v=2';
-import { ajustarLienzo, hud, reloj } from '../../comun/dibujo.js?v=2';
+import { compases, duracionCompas, cancionPorId, DIFICULTADES } from './canciones.js?v=3';
+import { generarMapa } from './mapa.js?v=3';
+import { Juego3D, THREE, limitar, azar, neon, fondoEstrellado, entorno } from '../../comun/tres.js?v=3';
+import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
 
-const PROF = 4;
 const ANTES = 0.16;
 const DESPUES = -0.1;
 const VEL_CORTE = 0.9;
-const MAX_PARTICULAS = 500;
-const SPRITE = 200;
+const PLANO = 3.5; // distancia de la cámara a la que se cortan los cristales
+const FONDO = 45; // distancia que recorren antes de llegar
+const RG = 0.36; // radio del cristal
+const FOV = 70;
+const ANILLOS = 18;
+const SEP_ANILLO = 3.2;
 
-const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
-
-function rgba(hex, a) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
+const CANCION_POR_DIF = { facil: 'pulso', normal: 'ciudad', dificil: 'turbo' };
 
 function distSeg(px, py, ax, ay, bx, by) {
   const dx = bx - ax;
   const dy = by - ay;
   const l2 = dx * dx + dy * dy;
-  let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
-  t = limitar(t, 0, 1);
+  const t = l2 ? limitar(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1) : 0;
   return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
 }
 
@@ -29,103 +27,145 @@ function enTriangulo(p, a, b, c) {
   const d1 = (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
   const d2 = (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y);
   const d3 = (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y);
-  const neg = d1 < 0 || d2 < 0 || d3 < 0;
-  const pos = d1 > 0 || d2 > 0 || d3 > 0;
-  return !(neg && pos);
+  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
 }
 
-function poligono(ctx, n, r, giro = 0) {
-  ctx.beginPath();
-  for (let i = 0; i < n; i++) {
-    const a = giro + (i / n) * Math.PI * 2;
-    ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
-  }
-  ctx.closePath();
-}
+const profundidad = (z) => PLANO + z * (z > 0 ? FONDO : 25);
+const ARRIBA = new THREE.Vector3(0, 1, 0);
 
-export class Juego {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.espadas = new Map();
+class NivelCorte extends Juego3D {
+  constructor(canvas, audio) {
+    super(canvas, audio, { brillo: { fuerza: 0.6, radio: 0.5, umbral: 0.55 }, fov: FOV, lejos: 200 });
     this.notas = [];
     this.idx = 0;
     this.activos = [];
     this.mitades = [];
-    this.particulas = [];
-    this.textos = [];
-    this.sprites = new Map();
-    this.capa = null;
-    this.claveCapa = '';
     this.cancion = null;
     this.lista = [];
     this.compasDur = 2;
-    this.duracion = 0;
     this.viaje = 2;
     this.t = 0;
-    this.reloj = 0;
-    this.temblor = 0;
     this.destello = 0;
     this.colorDestello = '#ff2050';
-    this.jugando = false;
-    this.alEvento = () => {};
-    this.w = 1;
-    this.h = 1;
+    this.mats = new Map();
+    this.armarEscena();
+  }
+
+  armarEscena() {
+    const e = this.escena;
+    e.background = new THREE.Color('#04010b');
+    e.fog = new THREE.FogExp2('#04010b', 0.028);
+    e.environment = entorno();
+    e.environmentIntensity = 0.6;
+    e.add(new THREE.AmbientLight('#6a5cff', 0.6));
+    const luz = new THREE.DirectionalLight('#ffffff', 1.4);
+    luz.position.set(0, 3, 4);
+    e.add(luz);
+    this.camara.position.set(0, 0, 0);
+    this.camara.lookAt(0, 0, -1);
+    fondoEstrellado(e, { n: 800, radio: 150, tam: 0.5 }).material.fog = false;
+
+    this.geoGema = new THREE.OctahedronGeometry(RG, 0);
+    this.geoGema.scale(1, 1.25, 1);
+    this.geoOro = new THREE.IcosahedronGeometry(RG * 1.05, 0);
+    this.geoMina = new THREE.IcosahedronGeometry(RG * 0.75, 1);
+    this.bordesGema = new THREE.EdgesGeometry(this.geoGema);
+    this.bordesOro = new THREE.EdgesGeometry(this.geoOro);
+    this.geoPua = new THREE.ConeGeometry(0.07, 0.3, 6);
+    this.geoPua.translate(0, RG * 0.75 + 0.1, 0);
+
+    // túnel de marcos de neón
+    this.matAnillo = [neon('#21f0ff', 1), neon('#ff2fd6', 1)];
+    this.anillos = [];
+    const marco = (ancho, alto, grosor, mat) => {
+      const g = new THREE.Group();
+      for (const [w, h, x, y] of [[ancho, grosor, 0, alto / 2], [ancho, grosor, 0, -alto / 2], [grosor, alto, ancho / 2, 0], [grosor, alto, -ancho / 2, 0]]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, grosor), mat);
+        m.position.set(x, y, 0);
+        g.add(m);
+      }
+      return g;
+    };
+    for (let i = 0; i < ANILLOS; i++) {
+      const a = marco(9, 5.6, 0.06, this.matAnillo[i % 2]);
+      a.userData.i = i;
+      e.add(a);
+      this.anillos.push(a);
+    }
+    // piso y techo de rejilla
+    this.rejillas = [];
+    for (const y of [-2.8, 2.8]) {
+      const r = new THREE.GridHelper(120, 60, '#ff2fd6', '#5b2bff');
+      r.material.toneMapped = false;
+      r.material.transparent = true;
+      r.material.opacity = y < 0 ? 0.6 : 0.2;
+      r.position.set(0, y, -50);
+      e.add(r);
+      this.rejillas.push(r);
+    }
+    // láseres que barren en los drops
+    this.laseres = [];
+    for (let i = 0; i < 4; i++) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 90), neon(i % 2 ? '#21f0ff' : '#ff2fd6', 1.6, { transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+      l.geometry.translate(0, 0, 45);
+      const pivote = new THREE.Group();
+      pivote.position.set(i < 2 ? -7 : 7, i % 2 ? 4 : -3.5, -70);
+      pivote.add(l);
+      e.add(pivote);
+      this.laseres.push(pivote);
+    }
+  }
+
+  matGema(color, tipo) {
+    const clave = tipo + color;
+    if (!this.mats.has(clave)) {
+      const c = new THREE.Color(color);
+      let m;
+      if (tipo === 'mina') m = new THREE.MeshStandardMaterial({ color: '#3a0612', emissive: '#ff2050', emissiveIntensity: 0.8, roughness: 0.4, metalness: 0.6, flatShading: true });
+      else if (tipo === 'oro') m = new THREE.MeshStandardMaterial({ color: '#ffcc33', emissive: '#ffb000', emissiveIntensity: 0.5, roughness: 0.15, metalness: 0.9, flatShading: true });
+      else m = new THREE.MeshPhysicalMaterial({ color: c, emissive: c, emissiveIntensity: 0.35, roughness: 0.05, metalness: 0.1, transmission: 0, clearcoat: 1, flatShading: true });
+      this.mats.set(clave, m);
+      this.mats.set(clave + 'borde', new THREE.LineBasicMaterial({ color: c.clone().multiplyScalar(tipo === 'oro' ? 1.6 : 1.8), toneMapped: false }));
+    }
+    return { cuerpo: this.mats.get(clave), borde: this.mats.get(clave + 'borde') };
+  }
+
+  crearMalla(a) {
+    const { cuerpo, borde } = this.matGema(a.color, a.tipo);
+    const g = new THREE.Group();
+    const geo = a.tipo === 'mina' ? this.geoMina : a.tipo === 'oro' ? this.geoOro : this.geoGema;
+    const m = new THREE.Mesh(geo, cuerpo);
+    g.add(m);
+    if (a.tipo === 'mina') {
+      const pos = new THREE.IcosahedronGeometry(1, 0).getAttribute('position');
+      const vistos = new Set();
+      for (let i = 0; i < pos.count; i++) {
+        const v = new THREE.Vector3().fromBufferAttribute(pos, i).normalize();
+        const k = v.toArray().map((n) => n.toFixed(2)).join();
+        if (vistos.has(k)) continue;
+        vistos.add(k);
+        const p = new THREE.Mesh(this.geoPua, cuerpo);
+        p.quaternion.setFromUnitVectors(ARRIBA, v);
+        g.add(p);
+      }
+    } else {
+      g.add(new THREE.LineSegments(a.tipo === 'oro' ? this.bordesOro : this.bordesGema, borde));
+    }
+    this.escena.add(g);
+    return g;
   }
 
   ajustar(ancho, alto) {
-    const { w: cw, h: ch, dpr } = ajustarLienzo(this.canvas, ancho, alto);
-    this.w = cw;
-    this.h = ch;
-    this.dpr = dpr;
-    this.cx = cw / 2;
-    this.cy = ch * 0.47;
-    this.r0 = Math.min(ch, cw * 0.62) * 0.075;
-    this.capa = null;
+    super.ajustar(ancho, alto);
+    this.tan = Math.tan(((FOV / 2) * Math.PI) / 180);
+    this.r0 = (RG / (PLANO * this.tan)) * (this.h / 2) * 1.15;
   }
 
-  preparar(cancion, dif, notas = []) {
-    this.cancion = cancion;
-    this.lista = compases(cancion);
-    this.compasDur = duracionCompas(cancion);
-    this.duracion = this.lista.length * this.compasDur;
-    this.viaje = dif.viaje;
-    this.notas = notas;
-    this.idx = 0;
-    this.activos = [];
-    this.mitades = [];
-    this.textos = [];
-    this.t = 0;
-    this.total = notas.filter((n) => n.tipo !== 'mina').length;
-    this.capa = null;
-    for (const e of this.espadas.values()) {
-      e.combo = 0;
-      e.maxCombo = 0;
-      e.puntos = 0;
-      e.cortes = 0;
-    }
-  }
-
-  espada(token, datos = {}) {
-    let e = this.espadas.get(token);
-    if (!e) {
-      e = { token, nombre: '', color: '#ffffff', x: 0, y: 0, tx: 0, ty: 0, punta: null, previa: null, empu: null, empuPrev: null, estela: [], vel: 0, combo: 0, maxCombo: 0, puntos: 0, cortes: 0, activa: true, visto: 0 };
-      this.espadas.set(token, e);
-    }
-    Object.assign(e, datos);
-    return e;
-  }
-
-  quitar(token) {
-    this.espadas.delete(token);
-  }
-
-  apuntar(token, x, y) {
-    const e = this.espadas.get(token);
-    if (!e) return;
-    e.tx = limitar(x, -1.5, 1.5);
-    e.ty = limitar(y, -1.5, 1.5);
-    e.visto = performance.now();
+  // Punto del mundo a cierta distancia que cae justo bajo un píxel de la pantalla.
+  enPlano(px, py, d) {
+    const nx = (px / this.w) * 2 - 1;
+    const ny = 1 - (py / this.h) * 2;
+    return new THREE.Vector3(nx * d * this.tan * this.camara.aspect, ny * d * this.tan, -d);
   }
 
   colores() {
@@ -138,49 +178,109 @@ export class Juego {
     return (this.lista[b] && this.lista[b].seccion) || 'final';
   }
 
-  proyectar(x, y, z) {
-    const s = 1 / (1 + z * PROF);
-    return { x: this.cx + x * this.w * 0.3 * s, y: this.cy - y * this.h * 0.3 * s, s };
+  preparar(opc) {
+    const cancion = cancionPorId(CANCION_POR_DIF[opc.dif] || 'ciudad');
+    const dif = DIFICULTADES[opc.dif] || DIFICULTADES.normal;
+    this.cancion = cancion;
+    this.lista = compases(cancion);
+    this.compasDur = duracionCompas(cancion);
+    this.viaje = dif.viaje;
+    for (const a of this.activos) this.escena.remove(a.malla);
+    for (const m of this.mitades) this.quitarMitad(m);
+    this.notas = generarMapa(cancion, dif, Math.max(1, this.jugadores.size));
+    this.idx = 0;
+    this.activos = [];
+    this.mitades = [];
+    this.t = 0;
+    const [c1, c2] = cancion.colores;
+    this.matAnillo[0].color.set(c1);
+    this.matAnillo[1].color.set(c2);
+    this.rejillas[0].material.color.set(c2);
+    for (const j of this.jugadores.values()) Object.assign(j, { combo: 0, maxCombo: 0, puntos: 0, cortes: 0 });
   }
 
-  activas() {
-    return [...this.espadas.values()].filter((e) => e.activa);
+  nuevoJugador() {
+    return { punta: null, previa: null, empu: null, empuPrev: null, vel: 0, combo: 0, maxCombo: 0, cortes: 0, estela: [], hoja: null };
   }
 
-  actualizar(dt, t) {
-    this.reloj += dt;
-    if (this.jugando && t != null) this.t = t;
+  alEntrar(j) {
+    const g = new THREE.Group();
+    const brillo = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.016, 1, 10, 1, true), neon(j.color, 1.7, { transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+    brillo.geometry.translate(0, 0.5, 0);
+    const nucleo = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.006, 1, 8), neon('#ffffff', 1.5));
+    nucleo.geometry.translate(0, 0.5, 0);
+    const mango = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.42, 12), new THREE.MeshStandardMaterial({ color: '#22222e', metalness: 0.8, roughness: 0.3 }));
+    mango.geometry.translate(0, -0.21, 0);
+    const guarda = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.022, 8, 20), neon(j.color, 1.8));
+    guarda.rotation.x = Math.PI / 2;
+    g.add(brillo, nucleo, mango, guarda);
+    this.escena.add(g);
+    // estela: cinta de triángulos entre el mango y la punta
+    const N = 26;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
+    const idx = [];
+    for (let i = 0; i < N - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    geo.setIndex(idx);
+    const estela = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    estela.frustumCulled = false;
+    this.escena.add(estela);
+    j.hoja = { g, brillo, nucleo, guarda, estela, N, pasos: [] };
+  }
 
+  quitar(token) {
+    const j = this.jugadores.get(token);
+    if (j && j.hoja) this.escena.remove(j.hoja.g, j.hoja.estela);
+    super.quitar(token);
+  }
+
+  demo(k) {
+    let i = 0;
+    for (const j of this.jugadores.values()) {
+      j.x = i ? Math.cos(k * 0.3) * 0.8 : Math.sin(k * 0.35) * 0.9;
+      j.y = i++ ? Math.sin(k * 0.17) * 0.5 : Math.cos(k * 0.21) * 0.4;
+    }
+  }
+
+  actualizar(dt) {
+    this.actualizarComun(dt);
+    if (this.jugando) this.t = this.audio.techno.tiempo();
     if (this.jugando) {
+      const [c1, c2] = this.colores();
       while (this.idx < this.notas.length && this.notas[this.idx].t - this.t <= this.viaje) {
         const n = this.notas[this.idx++];
-        const [c1, c2] = this.colores();
-        this.activos.push({
-          ...n,
-          z: 1,
-          rot: Math.random() * Math.PI * 2,
-          giro: (Math.random() - 0.5) * 3,
-          color: n.tipo === 'oro' ? '#ffd84a' : n.tipo === 'mina' ? '#ff2050' : n.x < 0 ? c1 : c2,
-          hecho: false,
-          fallada: false,
-        });
+        const a = { ...n, z: 1, rot: new THREE.Euler(azar(0, 6), azar(0, 6), azar(0, 6)), giro: new THREE.Vector3(azar(-2, 2), azar(-2, 2), azar(-1, 1)), hecho: false, fallada: false };
+        a.color = n.tipo === 'oro' ? '#ffd84a' : n.tipo === 'mina' ? '#ff2050' : n.x < 0 ? c1 : c2;
+        a.malla = this.crearMalla(a);
+        this.activos.push(a);
       }
     }
     for (const a of this.activos) {
       a.z = (a.t - this.t) / this.viaje;
-      a.rot += a.giro * dt;
+      a.rot.x += a.giro.x * dt;
+      a.rot.y += a.giro.y * dt;
+      a.rot.z += a.giro.z * dt;
+      a.malla.position.set(a.x * 2.1, a.y * 1.5, -profundidad(a.z));
+      a.malla.rotation.copy(a.rot);
+      const llega = limitar(1 - a.z, 0, 1);
+      a.malla.scale.setScalar(a.tipo === 'mina' ? 1 + Math.sin(this.reloj * 12) * 0.08 : 0.7 + llega * 0.3);
     }
 
-    const lista = this.activas();
-    const n = lista.length;
+    const lista = this.activos ? this.activos : [];
+    const espadas = [...this.jugadores.values()].filter((j) => j.activo);
+    const n = espadas.length;
     const sep = Math.min(0.22, 0.8 / Math.max(1, n));
     const k = 1 - Math.exp(-dt * 30);
-    lista.forEach((e, i) => {
-      e.base = { x: this.w * (0.5 + (i - (n - 1) / 2) * sep), y: this.h * 1.1 };
-      e.x += (e.tx - e.x) * k;
-      e.y += (e.ty - e.y) * k;
-      const punta = { x: this.cx + e.x * this.w * 0.42, y: this.cy - e.y * this.h * 0.42 };
-      const empu = { x: e.base.x + (punta.x - e.base.x) * 0.4, y: e.base.y + (punta.y - e.base.y) * 0.4 };
+    espadas.forEach((e, i) => {
+      e.sx += (e.x - e.sx) * k;
+      e.sy += (e.y - e.sy) * k;
+      const base = { x: this.w * (0.5 + (i - (n - 1) / 2) * sep), y: this.h * 1.15 };
+      const punta = { x: this.w / 2 + e.sx * this.w * 0.42, y: this.h / 2 - e.sy * this.h * 0.42 };
+      const P3 = this.enPlano(punta.x, punta.y, PLANO);
+      const M3 = this.enPlano(base.x, base.y, 1.6);
+      const E3 = M3.clone().lerp(P3, 0.35);
+      const empu = this.aPantalla(E3);
       e.punta = punta;
       e.empu = empu;
       if (!e.previa) {
@@ -189,65 +289,106 @@ export class Juego {
       }
       const v = Math.hypot(punta.x - e.previa.x, punta.y - e.previa.y) / Math.max(dt, 1 / 240) / this.h;
       e.vel = Math.max(v, e.vel - dt * 7);
-      e.estela.push({ px: punta.x, py: punta.y, ex: empu.x, ey: empu.y, t: this.reloj });
-      while (e.estela.length && this.reloj - e.estela[0].t > 0.12) e.estela.shift();
+      this.moverHoja(e, M3, P3, dt);
     });
+    for (const j of this.jugadores.values()) if (j.hoja) j.hoja.g.visible = j.hoja.estela.visible = j.activo;
 
-    for (const a of this.activos) {
+    for (const a of lista) {
       if (a.hecho || a.z > ANTES || a.z < DESPUES) continue;
-      const p = this.proyectar(a.x, a.y, a.z);
-      const r = this.r0 * p.s;
-      for (const e of lista) {
+      const p = this.aPantalla(a.malla.position);
+      const r = this.r0 * (PLANO / profundidad(a.z));
+      for (const e of espadas) {
         if (!e.punta) continue;
         if (a.tipo === 'mina') {
           if (this.toca(e, p, r * 0.7, false)) {
-            this.explotar(a, e, p);
+            this.explotar(a, e);
             break;
           }
         } else if (e.vel > VEL_CORTE && this.toca(e, p, r, true)) {
-          this.cortar(a, e, p, r);
+          this.cortar(a, e, p);
           break;
         }
       }
     }
-
-    for (const a of this.activos) {
+    for (const a of lista) {
       if (!a.hecho && a.tipo !== 'mina' && a.z < DESPUES) {
         a.hecho = true;
         a.fallada = true;
-        this.fallar(a, lista);
+        this.fallar(a, espadas);
       }
     }
-    this.activos = this.activos.filter((a) => (!a.hecho || a.fallada) && a.z > -0.2);
-
-    for (const e of lista) {
+    const quedan = [];
+    for (const a of lista) {
+      if ((!a.hecho || a.fallada) && a.z > -0.12) quedan.push(a);
+      else this.escena.remove(a.malla);
+    }
+    this.activos = quedan;
+    for (const e of espadas) {
       e.previa = e.punta;
       e.empuPrev = e.empu;
     }
-
-    const g = this.h * 1.6;
-    for (const p of this.particulas) {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += g * 0.5 * dt;
-      p.vida -= dt;
-    }
-    this.particulas = this.particulas.filter((p) => p.vida > 0);
-    for (const m of this.mitades) {
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-      m.vy += g * dt;
-      m.giroAc += m.giro * dt;
-      m.vida -= dt;
-    }
-    this.mitades = this.mitades.filter((m) => m.vida > 0);
-    for (const tx of this.textos) {
-      tx.y -= this.h * 0.06 * dt;
-      tx.vida -= dt;
-    }
-    this.textos = this.textos.filter((tx) => tx.vida > 0);
-    this.temblor *= Math.exp(-dt * 8);
+    this.actualizarMitades(dt);
+    this.animarTunel(dt);
     this.destello = Math.max(0, this.destello - dt * 2.5);
+  }
+
+  moverHoja(e, M3, P3, dt) {
+    const h = e.hoja;
+    if (!h) return;
+    const dir = P3.clone().sub(M3);
+    const largo = dir.length();
+    dir.normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(ARRIBA, dir);
+    h.g.position.copy(M3);
+    h.g.quaternion.copy(q);
+    h.brillo.scale.y = largo;
+    h.nucleo.scale.y = largo;
+    const rapido = limitar(e.vel / 3, 0, 1);
+    h.brillo.material.opacity = 0.55 + rapido * 0.45;
+    h.pasos.push({ a: M3.clone().lerp(P3, 0.3), b: P3.clone(), t: this.reloj });
+    while (h.pasos.length > h.N || (h.pasos.length && this.reloj - h.pasos[0].t > 0.1)) h.pasos.shift();
+    const pos = h.estela.geometry.getAttribute('position');
+    const col = h.estela.geometry.getAttribute('color');
+    const c = new THREE.Color(e.color);
+    const n = h.pasos.length;
+    for (let i = 0; i < h.N; i++) {
+      const p = h.pasos[Math.min(i, n - 1)] || { a: M3, b: P3 };
+      pos.setXYZ(i * 2, p.a.x, p.a.y, p.a.z);
+      pos.setXYZ(i * 2 + 1, p.b.x, p.b.y, p.b.z);
+      const f = n > 1 ? (Math.min(i, n - 1) / (n - 1)) ** 2 * 0.55 * (0.15 + rapido * 0.85) : 0;
+      col.setXYZ(i * 2, c.r * f * 0.3, c.g * f * 0.3, c.b * f * 0.3);
+      col.setXYZ(i * 2 + 1, c.r * f, c.g * f, c.b * f);
+    }
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+  }
+
+  animarTunel(dt) {
+    const bpm = this.cancion ? this.cancion.bpm : 120;
+    const tiempo = this.jugando ? this.t : this.reloj;
+    const pulsos = (tiempo * bpm) / 60;
+    const golpe = Math.exp(-(pulsos % 1) * 5);
+    const sec = this.seccion();
+    const fuerza = sec === 'drop' ? 1.6 : sec === 'sube' ? 1.1 : 0.7;
+    const avance = pulsos * SEP_ANILLO * 0.5;
+    const L = ANILLOS * SEP_ANILLO;
+    for (const a of this.anillos) {
+      const z = -((((a.userData.i * SEP_ANILLO - avance) % L) + L) % L) - 5;
+      a.position.z = z;
+      a.rotation.z = Math.sin(pulsos * 0.25 + z * 0.05) * 0.06;
+      const s = 1 + (sec === 'drop' ? golpe * 0.05 : 0);
+      a.scale.set(s, s, 1);
+    }
+    const [c1, c2] = this.colores();
+    this.matAnillo[0].color.set(c1).multiplyScalar(0.45 + fuerza * (0.25 + golpe * 0.7));
+    this.matAnillo[1].color.set(c2).multiplyScalar(0.45 + fuerza * (0.25 + golpe * 0.7));
+    for (const r of this.rejillas) r.position.z = -50 + (avance % 2);
+    this.laseres.forEach((l, i) => {
+      l.visible = sec === 'drop';
+      l.rotation.y = Math.sin(pulsos * 0.5 + i) * 0.35 + (i < 2 ? 0.15 : -0.15);
+      l.rotation.x = Math.cos(pulsos * 0.37 + i * 2) * 0.12;
+    });
+    if (this.pase) this.pase.strength = 0.5 + (sec === 'drop' ? 0.2 + golpe * 0.25 : 0.05);
   }
 
   toca(e, p, r, barrido) {
@@ -257,7 +398,7 @@ export class Juego {
     return false;
   }
 
-  cortar(a, e, p, r) {
+  cortar(a, e, p) {
     a.hecho = true;
     let ang = Math.atan2(e.punta.y - e.previa.y, e.punta.x - e.previa.x);
     if (Math.hypot(e.punta.x - e.previa.x, e.punta.y - e.previa.y) < 2) ang = Math.atan2(e.punta.y - e.empu.y, e.punta.x - e.empu.x);
@@ -271,44 +412,93 @@ export class Juego {
     const pts = base * mult;
     e.puntos += pts;
 
-    const sprite = this.sprite(a.tipo, a.color);
-    const nx = -Math.sin(ang);
-    const ny = Math.cos(ang);
-    const vx = Math.cos(ang) * this.h * 0.35;
-    const vy = Math.sin(ang) * this.h * 0.35;
-    for (const lado of [-1, 1]) {
-      this.mitades.push({
-        sprite, x: p.x, y: p.y, tam: r, rot: a.rot, ang, lado, giroAc: 0,
-        giro: (Math.random() - 0.5) * 5 + lado * 2,
-        vx: vx * 0.5 + nx * lado * this.h * 0.45,
-        vy: vy * 0.5 + ny * lado * this.h * 0.45 - this.h * 0.15,
-        vida: 0.75, max: 0.75,
-      });
-    }
-    this.chispas(p.x, p.y, a.color, oro ? 40 : 22, ang);
-    this.texto(p.x, p.y - r * 1.2, `+${pts}`, a.color, 0.9, Math.round(this.r0 * 0.5));
-    if (perfecto) this.texto(p.x, p.y - r * 2.1, '¡PERFECTO!', '#ffffff', 0.7, Math.round(this.r0 * 0.32));
-    this.alEvento('corte', e, { puntos: pts, combo: e.combo, oro, perfecto });
+    const dir = new THREE.Vector3(Math.cos(ang), -Math.sin(ang), 0);
+    const normal = new THREE.Vector3(Math.sin(ang), Math.cos(ang), 0);
+    this.partir(a, dir, normal);
+    const pos = a.malla.position.clone();
+    this.chispas3d.emitir(pos, a.color, oro ? 40 : 24, { vel: 4, vida: 0.6, tam: 0.05, grav: 3, dir, abre: 0.9, brillo: 2.5 });
+    this.chispas3d.emitir(pos, '#ffffff', 10, { vel: 3, vida: 0.35, tam: 0.03, grav: 0, brillo: 3 });
+    const tam = Math.round(this.r0 * 0.55);
+    this.texto(p.x, p.y - this.r0 * 1.2, `+${pts}`, a.color, 0.9, tam);
+    if (perfecto) this.texto(p.x, p.y - this.r0 * 2.1, '¡PERFECTO!', '#ffffff', 0.7, Math.round(tam * 0.7));
+    this.audio.techno.corte(e.combo, oro);
+    this.enviar(e.token, { t: 'fx', k: 'bueno', puntos: e.puntos });
   }
 
-  explotar(a, e, p) {
+  // Parte la malla del cristal en dos mitades con planos de recorte.
+  partir(a, dir, normal) {
+    const malla = a.malla.children[0];
+    const qInv = a.malla.quaternion.clone().invert();
+    for (const lado of [-1, 1]) {
+      const mat = malla.material.clone();
+      const local = new THREE.Plane(normal.clone().multiplyScalar(lado).applyQuaternion(qInv), 0);
+      mat.clippingPlanes = [new THREE.Plane()];
+      mat.side = THREE.DoubleSide;
+      mat.emissiveIntensity = 0.9;
+      const m = new THREE.Mesh(malla.geometry, mat);
+      m.position.copy(a.malla.position);
+      m.quaternion.copy(a.malla.quaternion);
+      m.scale.copy(a.malla.scale);
+      this.escena.add(m);
+      this.mitades.push({
+        m,
+        local,
+        v: dir.clone().multiplyScalar(1.6).addScaledVector(normal, lado * 2.2).add(new THREE.Vector3(0, 0.8, 1.5)),
+        giro: new THREE.Vector3(azar(-6, 6), azar(-6, 6), lado * 4),
+        vida: 0.8,
+      });
+    }
+    this.escena.remove(a.malla);
+  }
+
+  quitarMitad(h) {
+    this.escena.remove(h.m);
+    h.m.material.dispose();
+  }
+
+  actualizarMitades(dt) {
+    const quedan = [];
+    for (const h of this.mitades) {
+      h.vida -= dt;
+      if (h.vida <= 0) {
+        this.quitarMitad(h);
+        continue;
+      }
+      h.v.y -= 7 * dt;
+      h.m.position.addScaledVector(h.v, dt);
+      h.m.rotation.x += h.giro.x * dt;
+      h.m.rotation.y += h.giro.y * dt;
+      h.m.rotation.z += h.giro.z * dt;
+      h.m.updateMatrixWorld();
+      h.m.material.clippingPlanes[0].copy(h.local).applyMatrix4(h.m.matrixWorld);
+      h.m.material.opacity = 1;
+      quedan.push(h);
+    }
+    this.mitades = quedan;
+  }
+
+  explotar(a, e) {
     a.hecho = true;
     e.combo = 0;
     e.puntos = Math.max(0, e.puntos - 150);
-    this.chispas(p.x, p.y, '#ff2050', 45, null);
-    this.chispas(p.x, p.y, '#ffb020', 20, null);
+    const pos = a.malla.position.clone();
+    this.escena.remove(a.malla);
+    this.chispas3d.emitir(pos, '#ff2050', 50, { vel: 5, vida: 0.7, tam: 0.06, grav: 2, brillo: 3 });
+    this.chispas3d.emitir(pos, '#ffb020', 25, { vel: 3, vida: 0.5, tam: 0.05, grav: 2, brillo: 3 });
     this.temblor = 1;
     this.destello = 0.45;
     this.colorDestello = '#ff2050';
-    this.texto(p.x, p.y - this.r0, '-150', '#ff4d6d', 0.9, Math.round(this.r0 * 0.5));
-    this.alEvento('mina', e, {});
+    const p = this.aPantalla(pos);
+    this.texto(p.x, p.y - this.r0, '-150', '#ff4d6d', 0.9, Math.round(this.r0 * 0.55));
+    this.audio.techno.mina();
+    this.enviar(e.token, { t: 'fx', k: 'malo', puntos: e.puntos });
   }
 
-  fallar(a, lista) {
-    const p = this.proyectar(a.x, a.y, 0);
+  fallar(a, espadas) {
+    const p = this.aPantalla(new THREE.Vector3(a.x * 2.1, a.y * 1.5, -PLANO));
     let cercana = null;
     let mejor = Infinity;
-    for (const e of lista) {
+    for (const e of espadas) {
       if (!e.punta) continue;
       const d = Math.hypot(e.punta.x - p.x, e.punta.y - p.y);
       if (d < mejor) {
@@ -316,482 +506,44 @@ export class Juego {
         cercana = e;
       }
     }
-    this.texto(p.x, p.y, 'FALLO', '#9a9ab8', 0.6, Math.round(this.r0 * 0.36));
+    this.texto(p.x, p.y, 'FALLO', '#9a9ab8', 0.6, Math.round(this.r0 * 0.4));
     if (cercana) {
       cercana.combo = 0;
-      this.alEvento('fallo', cercana, {});
+      this.audio.techno.fallo();
+      this.enviar(cercana.token, { t: 'fx', k: 'fallo', puntos: cercana.puntos });
     }
   }
 
-  chispas(x, y, color, n, ang) {
-    for (let i = 0; i < n && this.particulas.length < MAX_PARTICULAS; i++) {
-      const dir = ang == null ? Math.random() * Math.PI * 2 : ang + (Math.random() - 0.5) * 2.4;
-      const v = this.h * (0.3 + Math.random() * 1.1);
-      const vida = 0.25 + Math.random() * 0.45;
-      this.particulas.push({ x, y, vx: Math.cos(dir) * v, vy: Math.sin(dir) * v, vida, max: vida, color });
-    }
-  }
-
-  texto(x, y, txt, color, vida, tam) {
-    this.textos.push({ x, y, txt, color, vida, max: vida, tam: Math.max(12, tam) });
-  }
-
-  sprite(tipo, color) {
-    const clave = tipo + color;
-    let sp = this.sprites.get(clave);
-    if (sp) return sp;
-    sp = document.createElement('canvas');
-    sp.width = sp.height = SPRITE;
-    const c = sp.getContext('2d');
-    const m = SPRITE / 2;
-    const rb = m / 1.8;
-    c.translate(m, m);
-    const glow = c.createRadialGradient(0, 0, rb * 0.4, 0, 0, m);
-    glow.addColorStop(0, rgba(color, 0.55));
-    glow.addColorStop(1, rgba(color, 0));
-    c.fillStyle = glow;
-    c.fillRect(-m, -m, SPRITE, SPRITE);
-    c.lineJoin = 'round';
-    if (tipo === 'brillo') {
-      const centro = c.createRadialGradient(0, 0, 0, 0, 0, rb * 0.5);
-      centro.addColorStop(0, 'rgba(255,255,255,0.9)');
-      centro.addColorStop(1, 'rgba(255,255,255,0)');
-      c.fillStyle = centro;
-      c.fillRect(-m, -m, SPRITE, SPRITE);
-    } else if (tipo === 'mina') {
-      c.fillStyle = '#ff2050';
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        c.beginPath();
-        c.moveTo(Math.cos(a - 0.25) * rb * 0.6, Math.sin(a - 0.25) * rb * 0.6);
-        c.lineTo(Math.cos(a) * rb * 1.05, Math.sin(a) * rb * 1.05);
-        c.lineTo(Math.cos(a + 0.25) * rb * 0.6, Math.sin(a + 0.25) * rb * 0.6);
-        c.fill();
-      }
-      c.beginPath();
-      c.arc(0, 0, rb * 0.68, 0, Math.PI * 2);
-      c.fillStyle = '#1c0010';
-      c.fill();
-      c.lineWidth = 4;
-      c.strokeStyle = '#ff4d6d';
-      c.stroke();
-      const nucleo = c.createRadialGradient(0, 0, 0, 0, 0, rb * 0.35);
-      nucleo.addColorStop(0, '#ffffff');
-      nucleo.addColorStop(0.4, '#ff4d6d');
-      nucleo.addColorStop(1, 'rgba(255,32,80,0)');
-      c.fillStyle = nucleo;
-      c.beginPath();
-      c.arc(0, 0, rb * 0.35, 0, Math.PI * 2);
-      c.fill();
-    } else {
-      const lados = tipo === 'oro' ? 12 : 6;
-      if (tipo === 'oro') {
-        c.beginPath();
-        for (let i = 0; i < lados; i++) {
-          const a = (i / lados) * Math.PI * 2 - Math.PI / 2;
-          const rr = i % 2 ? rb * 0.6 : rb;
-          c[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr);
-        }
-        c.closePath();
-      } else {
-        poligono(c, 6, rb, Math.PI / 6);
-      }
-      const relleno = c.createRadialGradient(-rb * 0.3, -rb * 0.35, rb * 0.05, 0, 0, rb);
-      relleno.addColorStop(0, '#ffffff');
-      relleno.addColorStop(0.35, color);
-      relleno.addColorStop(1, rgba(color, 0.55));
-      c.fillStyle = relleno;
-      c.fill();
-      c.lineWidth = 4;
-      c.strokeStyle = '#ffffff';
-      c.stroke();
-      if (tipo !== 'oro') {
-        c.lineWidth = 2;
-        c.strokeStyle = 'rgba(255,255,255,0.45)';
-        poligono(c, 6, rb * 0.5, Math.PI / 6);
-        c.stroke();
-        c.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const a = Math.PI / 6 + (i / 6) * Math.PI * 2;
-          c.moveTo(Math.cos(a) * rb * 0.5, Math.sin(a) * rb * 0.5);
-          c.lineTo(Math.cos(a) * rb, Math.sin(a) * rb);
-        }
-        c.stroke();
-      }
-    }
-    this.sprites.set(clave, sp);
-    return sp;
-  }
-
-  brillo(color) {
-    return this.sprite('brillo', color);
-  }
-
-  asegurarCapa() {
-    const clave = `${this.w}x${this.h}:${this.dpr}:${this.cancion ? this.cancion.id : ''}`;
-    if (this.capa && this.claveCapa === clave) return;
-    const capa = document.createElement('canvas');
-    capa.width = this.canvas.width;
-    capa.height = this.canvas.height;
-    const c = capa.getContext('2d');
-    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const [c1, c2] = this.colores();
-    const fondo = c.createLinearGradient(0, 0, 0, this.h);
-    fondo.addColorStop(0, '#04010c');
-    fondo.addColorStop(0.5, '#0b0320');
-    fondo.addColorStop(1, '#14052c');
-    c.fillStyle = fondo;
-    c.fillRect(0, 0, this.w, this.h);
-    const halo = c.createRadialGradient(this.cx, this.cy, 0, this.cx, this.cy, this.h * 0.7);
-    halo.addColorStop(0, rgba(c1, 0.25));
-    halo.addColorStop(0.5, rgba(c2, 0.07));
-    halo.addColorStop(1, rgba(c2, 0));
-    c.fillStyle = halo;
-    c.fillRect(0, 0, this.w, this.h);
-    c.fillStyle = 'rgba(255,255,255,0.5)';
-    for (let i = 0; i < 140; i++) {
-      const s = Math.random() * 1.6 + 0.3;
-      c.globalAlpha = Math.random() * 0.5 + 0.1;
-      c.fillRect(Math.random() * this.w, Math.random() * this.h, s, s);
-    }
-    c.globalAlpha = 1;
-    c.lineWidth = 1.5;
-    const destinos = [];
-    for (let i = 0; i <= 10; i++) destinos.push([(this.w * i) / 10, this.h]);
-    for (let i = 0; i <= 10; i++) destinos.push([(this.w * i) / 10, 0]);
-    for (const [x, y] of destinos) {
-      const g = c.createLinearGradient(this.cx, this.cy, x, y);
-      g.addColorStop(0, rgba(c1, 0));
-      g.addColorStop(1, rgba(y > this.cy ? c1 : c2, 0.35));
-      c.strokeStyle = g;
-      c.beginPath();
-      c.moveTo(this.cx, this.cy);
-      c.lineTo(x, y);
-      c.stroke();
-    }
-    this.capa = capa;
-    this.claveCapa = clave;
-  }
-
-  pulso() {
-    const sec = this.seccion();
-    if (!this.jugando || !this.cancion) return 0.15 + 0.15 * Math.exp(-((this.reloj * 1.2) % 1) * 4);
-    const beat = 60 / this.cancion.bpm;
-    const frac = (((this.t / beat) % 1) + 1) % 1;
-    return Math.exp(-frac * 5) * (sec === 'pausa' ? 0.25 : sec === 'intro' || sec === 'final' ? 0.6 : 1);
-  }
-
-  fase() {
-    if (!this.jugando || !this.cancion) return this.reloj * 0.6;
-    return this.t / (60 / this.cancion.bpm);
-  }
-
-  linea(c, x1, y1, x2, y2, color, ancho, alfa) {
-    c.strokeStyle = color;
-    c.lineCap = 'round';
-    for (const [w, a] of [[ancho * 4, 0.12], [ancho * 2, 0.28], [ancho, 1]]) {
-      c.globalAlpha = alfa * a;
-      c.lineWidth = w;
-      c.beginPath();
-      c.moveTo(x1, y1);
-      c.lineTo(x2, y2);
-      c.stroke();
-    }
-  }
-
-  render() {
-    const c = this.ctx;
-    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'source-over';
-    this.asegurarCapa();
-    c.fillStyle = '#04010c';
-    c.fillRect(0, 0, this.w, this.h);
-    c.save();
-    if (this.temblor > 0.02) c.translate((Math.random() - 0.5) * this.temblor * 16, (Math.random() - 0.5) * this.temblor * 16);
-    c.drawImage(this.capa, 0, 0, this.w, this.h);
-    const pulso = this.pulso();
-    const sec = this.seccion();
-    c.globalCompositeOperation = 'lighter';
-    this.dibujarTunel(c, pulso);
-    if (sec === 'drop' || sec === 'sube') this.dibujarLaseres(c, pulso, sec === 'drop' ? 1 : 0.45);
-    if (sec === 'drop') {
-      c.globalAlpha = 0.07 * pulso;
-      c.fillStyle = this.colores()[1];
-      c.fillRect(0, 0, this.w, this.h);
-    }
-    c.globalCompositeOperation = 'source-over';
-    this.dibujarObjetos(c);
-    this.dibujarMitades(c);
-    this.dibujarEspadas(c);
-    c.globalCompositeOperation = 'lighter';
-    this.dibujarParticulas(c);
-    c.globalCompositeOperation = 'source-over';
-    this.dibujarTextos(c);
-    c.restore();
-    this.dibujarHud(c);
+  dibujar2D(c) {
+    const { w, h } = this;
     if (this.destello > 0) {
       c.globalAlpha = this.destello * 0.5;
       c.fillStyle = this.colorDestello;
-      c.fillRect(0, 0, this.w, this.h);
+      c.fillRect(0, 0, w, h);
       c.globalAlpha = 1;
     }
-  }
-
-  dibujarTunel(c, pulso) {
-    const [c1, c2] = this.colores();
-    const N = 12;
-    const fondo = 2.4;
-    const f = this.fase();
-    const fr = ((f % 1) + 1) % 1;
-    const fi = Math.floor(f);
-    for (let k = 0; k < N; k++) {
-      const z = ((k + 1 - fr) / N) * fondo;
-      const s = 1 / (1 + z * PROF);
-      const hw = this.w * 0.62 * s;
-      const hh = this.h * 0.62 * s;
-      c.globalAlpha = limitar((fondo - z) / 1.2, 0, 1) * (0.16 + pulso * 0.4);
-      c.strokeStyle = (((k - fi) % 2) + 2) % 2 ? c1 : c2;
-      c.lineWidth = 1 + 4 * s;
-      c.strokeRect(this.cx - hw, this.cy - hh, hw * 2, hh * 2);
-    }
-    c.globalAlpha = 1;
-  }
-
-  dibujarLaseres(c, pulso, fuerza) {
-    const [c1, c2] = this.colores();
-    const origenes = [[0, this.h], [this.w, this.h], [0, 0], [this.w, 0]];
-    origenes.forEach(([x, y], i) => {
-      const a = Math.sin(this.reloj * 0.8 + i * 1.7);
-      const tx = this.cx + a * this.w * 0.45;
-      const ty = this.cy + Math.cos(this.reloj * 0.6 + i) * this.h * 0.2;
-      this.linea(c, x, y, tx, ty, i % 2 ? c1 : c2, 2.5, (0.25 + pulso * 0.5) * fuerza);
+    const espadas = [...this.jugadores.values()].filter((j) => j.activo);
+    const n = espadas.length;
+    const sep = Math.min(0.22, 0.8 / Math.max(1, n));
+    const fs = Math.max(12, Math.round(h * 0.024));
+    espadas.forEach((e, i) => {
+      const x = w * (0.5 + (i - (n - 1) / 2) * sep);
+      const fuera = performance.now() - e.visto > 3000;
+      rotulo(c, e.nombre, x, h - fs * 1.9, { tam: fs, color: e.color, alfa: fuera ? 0.4 : 1 });
+      if (e.combo > 1) rotulo(c, `x${Math.min(5, 1 + Math.floor(e.combo / 8))} · ${e.combo}`, x, h - fs * 0.6, { tam: Math.round(fs * 0.8), color: '#ffffff' });
     });
-    c.globalAlpha = 1;
+    if (this.cancion) hud(c, w, h, [`♪ ${this.cancion.nombre}`], [this.restante != null ? `⏱ ${reloj(this.restante)}` : null]);
   }
 
-  dibujarObjetos(c) {
-    for (let i = this.activos.length - 1; i >= 0; i--) {
-      const a = this.activos[i];
-      if (a.z > 1.05) continue;
-      const p = this.proyectar(a.x, a.y, a.z);
-      const r = this.r0 * p.s;
-      let alfa = limitar((1 - a.z) / 0.15, 0, 1);
-      if (a.fallada) alfa *= limitar((a.z + 0.2) / 0.1, 0, 1) * 0.4;
-      if (!a.hecho && a.z < 0.55 && a.z > 0) {
-        const q = this.proyectar(a.x, a.y, 0);
-        c.globalAlpha = (1 - a.z / 0.55) * 0.35;
-        c.strokeStyle = a.color;
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(q.x, q.y, this.r0 * 1.05, 0, Math.PI * 2);
-        c.stroke();
-      }
-      c.globalAlpha = alfa;
-      const sp = this.sprite(a.tipo, a.color);
-      let tam = r * 1.8;
-      if (a.tipo === 'mina') tam *= 1 + Math.sin(this.reloj * 10) * 0.06;
-      c.save();
-      c.translate(p.x, p.y);
-      c.rotate(a.rot);
-      c.drawImage(sp, -tam, -tam, tam * 2, tam * 2);
-      c.restore();
-    }
-    c.globalAlpha = 1;
+  detalle(j) {
+    return `racha máx. ${j.maxCombo} · ${j.cortes} cortes`;
   }
 
-  dibujarMitades(c) {
-    for (const m of this.mitades) {
-      c.save();
-      c.globalAlpha = limitar((m.vida / m.max) * 1.6, 0, 1);
-      c.translate(m.x, m.y);
-      c.rotate(m.ang + m.giroAc);
-      const big = m.tam * 2;
-      c.beginPath();
-      if (m.lado < 0) c.rect(-big, -big, big * 2, big);
-      else c.rect(-big, 0, big * 2, big);
-      c.clip();
-      c.rotate(m.rot - m.ang);
-      const tam = m.tam * 1.8;
-      c.drawImage(m.sprite, -tam, -tam, tam * 2, tam * 2);
-      c.restore();
-    }
-    c.globalAlpha = 1;
-  }
-
-  dibujarEspadas(c) {
-    const ahora = performance.now();
-    for (const e of this.activas()) {
-      if (!e.punta) continue;
-      const alfa = ahora - e.visto > 2500 ? 0.3 : 1;
-      c.globalCompositeOperation = 'lighter';
-      c.fillStyle = e.color;
-      for (let i = 1; i < e.estela.length; i++) {
-        const a = e.estela[i - 1];
-        const b = e.estela[i];
-        c.globalAlpha = 0.22 * (i / e.estela.length) * alfa;
-        c.beginPath();
-        c.moveTo(a.ex, a.ey);
-        c.lineTo(a.px, a.py);
-        c.lineTo(b.px, b.py);
-        c.lineTo(b.ex, b.ey);
-        c.closePath();
-        c.fill();
-      }
-      this.linea(c, e.empu.x, e.empu.y, e.punta.x, e.punta.y, e.color, Math.max(4, this.h * 0.008), alfa);
-      c.globalAlpha = alfa;
-      c.strokeStyle = '#ffffff';
-      c.lineWidth = Math.max(2, this.h * 0.003);
-      c.beginPath();
-      c.moveTo(e.empu.x, e.empu.y);
-      c.lineTo(e.punta.x, e.punta.y);
-      c.stroke();
-      const tb = this.h * 0.05;
-      c.drawImage(this.brillo(e.color), e.punta.x - tb, e.punta.y - tb, tb * 2, tb * 2);
-      c.globalCompositeOperation = 'source-over';
-
-      const dx = e.punta.x - e.empu.x;
-      const dy = e.punta.y - e.empu.y;
-      const l = Math.hypot(dx, dy) || 1;
-      const mx = e.empu.x - (dx / l) * this.h * 0.09;
-      const my = e.empu.y - (dy / l) * this.h * 0.09;
-      c.globalAlpha = alfa;
-      c.lineCap = 'round';
-      c.strokeStyle = '#2b2b3d';
-      c.lineWidth = this.h * 0.018;
-      c.beginPath();
-      c.moveTo(mx, my);
-      c.lineTo(e.empu.x, e.empu.y);
-      c.stroke();
-      c.strokeStyle = e.color;
-      c.lineWidth = this.h * 0.024;
-      c.beginPath();
-      c.moveTo(e.empu.x - (dx / l) * 3, e.empu.y - (dy / l) * 3);
-      c.lineTo(e.empu.x + (dx / l) * 3, e.empu.y + (dy / l) * 3);
-      c.stroke();
-
-      const fs = Math.max(12, Math.round(this.h * 0.022));
-      c.font = `700 ${fs}px Bungee, sans-serif`;
-      c.textAlign = 'center';
-      c.fillStyle = e.color;
-      const ly = Math.min(this.h - fs * 2.2, my + fs * 1.4);
-      c.fillText(e.nombre, mx, ly);
-      if (e.combo > 1) {
-        c.fillStyle = '#ffffff';
-        c.fillText(`x${Math.min(5, 1 + Math.floor(e.combo / 8))} · ${e.combo}`, mx, ly + fs * 1.2);
-      }
-    }
-    c.globalAlpha = 1;
-  }
-
-  dibujarParticulas(c) {
-    c.lineWidth = 2;
-    c.lineCap = 'round';
-    for (const p of this.particulas) {
-      c.globalAlpha = limitar(p.vida / p.max, 0, 1);
-      c.strokeStyle = p.color;
-      c.beginPath();
-      c.moveTo(p.x, p.y);
-      c.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03);
-      c.stroke();
-    }
-    c.globalAlpha = 1;
-  }
-
-  dibujarTextos(c) {
-    c.textAlign = 'center';
-    for (const t of this.textos) {
-      c.globalAlpha = limitar((t.vida / t.max) * 2, 0, 1);
-      c.font = `900 ${t.tam}px Bungee, sans-serif`;
-      c.fillStyle = t.color;
-      c.fillText(t.txt, t.x, t.y);
-    }
-    c.globalAlpha = 1;
-  }
-
-  dibujarHud(c) {
-    if (!this.cancion) return;
-    const resto = this.restante != null ? this.restante : this.duracion - this.t;
-    hud(c, this.w, this.h, [`♪ ${this.cancion.nombre}`], [`⏱ ${reloj(resto)}`], { fondo: '#fffaf0' });
-  }
-}
-
-const CANCION_POR_DIF = { facil: 'pulso', normal: 'ciudad', dificil: 'turbo' };
-
-class NivelCorte {
-  constructor(canvas, audio) {
-    this.juego = new Juego(canvas);
-    this.audio = audio;
-    this.juego.alEvento = (tipo, e, d) => this.evento(tipo, e, d);
-  }
-
-  get jugando() {
-    return this.juego.jugando;
-  }
-
-  set jugando(v) {
-    this.juego.jugando = v;
-  }
-
-  set restante(v) {
-    this.juego.restante = v;
-  }
-
-  ajustar(ancho, alto) {
-    this.juego.ajustar(ancho, alto);
-  }
-
-  preparar(opc) {
-    const cancion = cancionPorId(CANCION_POR_DIF[opc.dif] || 'ciudad');
-    const dif = DIFICULTADES[opc.dif] || DIFICULTADES.normal;
-    this.juego.preparar(cancion, dif, generarMapa(cancion, dif, Math.max(1, this.juego.espadas.size)));
-  }
-
-  jugador(token, d) {
-    const e = this.juego.espada(token);
-    if (d.nombre != null) e.nombre = d.nombre;
-    if (d.color) e.color = d.color;
-    if (d.activo != null) e.activa = d.activo;
-    if (d.activo) e.visto = performance.now();
-  }
-
-  quitar(token) {
-    this.juego.quitar(token);
-  }
-
-  mensaje(token, m) {
-    if (m.t === 'p') this.juego.apuntar(token, Number(m.x) || 0, Number(m.y) || 0);
-  }
-
-  demo(k) {
-    this.juego.apuntar('demo1', Math.sin(k * 0.35) * 0.9, Math.cos(k * 0.21) * 0.4);
-    this.juego.apuntar('demo2', Math.cos(k * 0.3) * 0.8, Math.sin(k * 0.17) * 0.5);
-  }
-
-  actualizar(dt) {
-    this.juego.actualizar(dt, this.juego.jugando ? this.audio.techno.tiempo() : null);
-  }
-
-  render() {
-    this.juego.render();
-  }
-
-  puntajes() {
-    return [...this.juego.espadas.values()].map((e) => ({ token: e.token, puntos: e.puntos, detalle: `racha máx. ${e.maxCombo} · ${e.cortes} cortes` }));
-  }
-
-  evento(tipo, e, d) {
-    const t = this.audio.techno;
-    if (tipo === 'corte') {
-      t.corte(d.combo, d.oro);
-      this.enviar(e.token, { t: 'fx', k: 'bueno', puntos: e.puntos });
-    } else if (tipo === 'mina') {
-      t.mina();
-      this.enviar(e.token, { t: 'fx', k: 'malo', puntos: e.puntos });
-    } else {
-      t.fallo();
-      this.enviar(e.token, { t: 'fx', k: 'fallo', puntos: e.puntos });
-    }
+  destruir() {
+    for (const h of this.mitades) h.m.material.dispose();
+    for (const m of this.mats.values()) m.dispose();
+    for (const g of [this.geoGema, this.geoOro, this.geoMina, this.bordesGema, this.bordesOro, this.geoPua]) g.dispose();
+    super.destruir();
   }
 }
 
@@ -799,8 +551,8 @@ export default {
   id: 'corte',
   nombre: 'Corte Neón',
   color: '#8a4fd6',
-  resumen: 'Corta cristales al ritmo de la música techno.',
-  como: 'Sostén el celular como el mango de una espada y muévelo rápido a través de los cristales. Esquiva las minas rojas.',
+  resumen: 'Corta cristales en un túnel de neón al ritmo del techno.',
+  como: 'Sostén el celular como el mango de una espada y muévelo rápido a través de los cristales. Esquiva las minas rojas con púas.',
   control: { tipo: 'apuntar', clave: 'espada', titulo: '⚔️ CENTRAR', ayuda: 'Apunta la espada al centro de la pantalla y toca aquí' },
   crear: (canvas, audio) => new NivelCorte(canvas, audio),
   musica: (audio, opc) => audio.techno.tocar(cancionPorId(CANCION_POR_DIF[opc.dif] || 'ciudad')),

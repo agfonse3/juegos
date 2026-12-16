@@ -1,5 +1,5 @@
-import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=2';
-import { pastilla, barra } from '../../comun/dibujo.js?v=2';
+import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=3';
+import { pastilla, barra } from '../../comun/dibujo.js?v=3';
 
 const COLS = 64;
 const FILAS = 36;

@@ -1,6 +1,6 @@
-import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=2';
-import { barra, pastilla } from '../../comun/dibujo.js?v=2';
-import { PREGUNTAS } from './preguntas.js?v=2';
+import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=3';
+import { barra, pastilla } from '../../comun/dibujo.js?v=3';
+import { PREGUNTAS } from './preguntas.js?v=3';
 
 const OPCIONES = [
   { color: '#e84a3c', forma: '▲' },

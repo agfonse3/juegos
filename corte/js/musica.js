@@ -1,4 +1,4 @@
-import { compases } from './canciones.js?v=2';
+import { compases } from './canciones.js?v=3';
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const ADELANTO = 0.15;

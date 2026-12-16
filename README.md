@@ -40,45 +40,52 @@ Apunta con la parte de arriba del celular a la pantalla. Inclínalo arriba o aba
 
 ### Gran Circo
 
-Cada acróbata tiene su propia pista. Para saltar, **levanta el celular de golpe** o toca **⬆ ¡SALTA!**. Las vallas de fuego se saltan; por los aros de fuego hay que pasar justo en medio del salto. Las estrellas dan puntos extra. Si chocas, pierdes la racha y quedas mareado un momento.
+Todos los acróbatas van juntos en la misma pista del circo (no se divide la pantalla, aunque sean muchos). Para saltar, **levanta el celular de golpe** o toca **⬆ ¡SALTA!**. Las vallas de fuego se saltan; por los aros de fuego hay que pasar justo en medio del salto. Las estrellas dan puntos extra. Si chocas, pierdes la racha y quedas mareado un momento.
 
 ### Ruta Estelar
 
 Apunta el celular hacia donde quieres que vaya tu nave y atraviesa los aros que llegan al ritmo de la música techno (usa las mismas canciones de Corte Neón). Los aros dorados valen triple. Los asteroides quitan puntos y la racha.
 
+## Juegos en 3D
+
+Tiro al Pato, Bolos, Noche de Zombis, Corte Neón, Autopista, Tenis Robot, Ruta Estelar, Carrera de Pollitos y Gran Circo están hechos en 3D con [Three.js](https://threejs.org/) (la misma biblioteca sobre la que está construido A-Frame). Se usa Three.js directo porque A-Frame impone su propio ciclo de dibujo y una sola escena por página, y la maratón necesita cambiar de juego y generar miniaturas en la misma página.
+
+- **Bolos:** física real con [cannon-es](https://github.com/pmndrs/cannon-es): la bola rueda, los pinos chocan entre sí y caen al foso. Cada jugador tiene su carril y una sola cámara encuadra todos los carriles ocupados.
+- **Noche de Zombis:** cementerio con niebla, luna y faroles. Los zombis salen de la tierra, caminan animados y se detecta el disparo con un rayo desde la mira.
+- **Corte Neón:** túnel de neón que late con la música, cristales que se parten en dos mitades al cortarlos, espadas de luz con estela y láseres en los drops.
+- **Autopista:** carretera al atardecer con tráfico, camiones, conos que salen volando, monedas y una estrella que te hace invencible.
+- **Tiro al Pato:** laguna con juncos, árboles y nubes; los patos salen del agua aleteando y caen con salpicadura.
+- **Tenis Robot:** estadio con público animado, red y un robot rival. Un aro de tu color se encoge en el piso para marcar el momento del raquetazo.
+- **Ruta Estelar:** naves en el espacio con nebulosa y estrellas que pasan volando; los anillos de neón llegan al ritmo de la música y hay asteroides que esquivar.
+- **Carrera de Pollitos:** pista de atletismo con gradas, arco de meta y confeti; la cámara encuadra a todos los pollitos, del último al primero.
+- **Gran Circo:** carpa a rayas con focos y público; todos los acróbatas comparten la misma pista y los aros de fuego cruzan todas las filas.
+
+Ningún juego divide la pantalla: todos los jugadores comparten la misma escena, así se ve bien aunque haya muchos.
+
+Three.js y cannon-es se cargan desde jsDelivr con el `importmap` de `index.html`, así que se necesita internet (igual que para PeerJS).
+
 ## Estructura
 
 ```
-index.html            → portada con la lista de juegos
-comun/                → piezas que comparten todos los juegos
-  sala.js             → sala en la pantalla grande: código, QR, jugadores, reconexión
-  red-control.js      → conexión del celular a la sala, vibración, pantalla encendida
-  sensor.js           → Apuntador (hacia dónde apunta el celular) y Movimiento (aceleración)
-  partida.js          → flujo de la pantalla grande: menú de opciones, espera con QR, cuenta, ranking y resultados
-  control-app.js      → base del control del celular: entrar a la sala, nombre, avisos, puntos, permisos del sensor
-  control-pistola.js  → control de mira y gatillo (Tiro al Pato y Noche de Zombis)
-  sonido.js           → efectos de sonido y música en bucle hechos con Web Audio
-  cargar.js           → carga de PeerJS y del generador de QR, guardado local
-  pantalla.css        → estilo base de la pantalla grande (menú, panel, QR, ranking)
-  control.css         → estilo base del control del celular
-corte/                → Corte Neón
-  index.html          → pantalla grande
-  control.html        → control del celular (?sala=CÓDIGO entra directo)
-  js/canciones.js     → canciones (tempo, acordes, patrones) y dificultades
-  js/musica.js        → sintetizador techno y efectos de sonido
-  js/mapa.js          → genera dónde y cuándo aparece cada cristal según la canción
-  js/juego.js         → dibujo del túnel, cristales, espadas y detección de cortes
-  js/pantalla.js      → menú, sala, rondas y ranking
-  js/control.js       → control del celular
-patos/ zombis/ resortera/ circo/ nave/
-  index.html          → pantalla grande
-  control.html        → control del celular
-  js/juego.js         → reglas y dibujo del juego
-  js/pantalla.js      → opciones del menú y música (usa comun/partida.js)
-  js/control.js       → control del celular (usa comun/control-app.js)
+index.html            → la maratón: portada, niveles, sala, ranking (incluye el importmap de Three.js)
+control.html          → el control del celular
+comun/
+  host.js             → la maratón en la pantalla grande: niveles, cuenta, resultados, miniaturas
+  sala.js             → sala: código, QR, jugadores, reconexión
+  telefono.js         → app del celular: entrar, nombre, avisos, puntos
+  controles.js        → tipos de control del celular (apuntar, pistola, golpe, salto, inclinar…)
+  red-control.js      → conexión del celular a la sala
+  sensor.js           → hacia dónde apunta el celular y su aceleración
+  base.js             → JuegoBase: jugadores, puntos, textos y partículas (juegos 2D)
+  tres.js             → Juego3D: motor 3D común (render compartido, bloom, partículas 3D, público animado)
+  dibujo.js           → HUD y dibujo 2D (pastillas, rótulos, barras)
+  sonido.js           → efectos y música con Web Audio
+  cargar.js           → carga de PeerJS y del QR, guardado local
+  estilo.css          → estilos de la pantalla grande y del celular
+<juego>/js/juego.js   → cada juego (bolos/, zombis/, corte/, carros/ en 3D; el resto en 2D)
 ```
 
-Para agregar otro juego, copia una carpeta parecida (por ejemplo `patos/`), cambia `js/juego.js`, ponle un prefijo de sala propio en `js/pantalla.js` y `js/control.js`, y agrégalo a la lista `JUEGOS` del `index.html` principal. El juego solo tiene que cumplir lo que `comun/partida.js` le pide: `ajustar`, `preparar`, `jugador`, `quitar`, `mensaje`, `actualizar`, `render` y `puntajes` (y opcionalmente `terminado`).
+Cada juego exporta `{ id, nombre, color, resumen, como, control, crear, musica }`. `crear(canvas, audio)` devuelve un objeto con `ajustar`, `preparar`, `jugador`, `quitar`, `mensaje`, `actualizar`, `render` y `puntajes` (y opcionalmente `terminado`, `demo` y `destruir`). Para un juego 3D nuevo, extiende `Juego3D` de `comun/tres.js`: arma la escena en `this.escena`, mueve las cosas en `actualizar` y dibuja el HUD en `dibujar2D`. Luego agrégalo en `comun/inicio.js`.
 
 ## Cómo funciona la conexión
 
