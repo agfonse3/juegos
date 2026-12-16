@@ -183,7 +183,8 @@ class JuegoTambores extends Juego3D {
 
   alMensaje(j, m) {
     if (m.t !== 'golpe' || !this.jugando) return;
-    const tambor = this.carril(j.sx);
+    // se usa la mira de antes del golpe (la manda el celular), porque al golpear la mano se mueve
+    const tambor = this.carril(Number.isFinite(m.x) ? m.x : j.sx);
     j.golpe = tambor;
     j.golpeT = 0.25;
     this.flash[tambor] = 0.2;
@@ -311,7 +312,7 @@ export default {
   color: '#b8383a',
   resumen: 'Toca el tambor correcto al ritmo de la música.',
   como: 'Apunta a la izquierda, al centro o a la derecha para elegir tambor y golpea con el celular cuando la nota llegue al tambor (o toca ¡PUM!).',
-  control: { tipo: 'golpe', apuntar: true, clave: 'tambores', boton: '🥁 ¡PUM!', umbral: 11 },
+  control: { tipo: 'golpe', apuntar: true, clave: 'tambores', boton: '🥁 ¡PUM!', umbral: 9, pausa: 220 },
   crear: (canvas, audio) => new JuegoTambores(canvas, audio),
   musica: (audio) =>
     audio.sonido.musica({ bpm: BPM, melodia: [64, null, 67, null, 69, null, 67, 64, 62, null, 64, null, 60, null, null, null], bajo: [40, null, null, null, 43, null, null, null], timbre: 'triangle', vol: 0.035, bombo: true }),

@@ -59,12 +59,11 @@ Todos los juegos están hechos en 3D con [Three.js](https://threejs.org/) (la mi
 - **Ruta Estelar:** naves en el espacio con nebulosa y estrellas que pasan volando; los anillos de neón llegan al ritmo de la música y hay asteroides que esquivar.
 - **Carrera de Pollitos:** pista de atletismo con gradas, arco de meta y confeti; la cámara encuadra a todos los pollitos, del último al primero.
 - **Gran Circo:** carpa a rayas con focos y público; todos los acróbatas comparten la misma pista y los aros de fuego cruzan todas las filas.
-- **Resortera Loca:** torres con física real (cannon-es): los bloques de madera, piedra y vidrio se caen y se rompen, y los robotitos explotan.
+- **Resortera Loca:** vista desde atrás de la resortera con las torres al frente; se apunta con el celular y se lanza con un empujón. Física real (cannon-es): los bloques de madera, piedra y vidrio se caen y se rompen, y los robotitos explotan.
 - **Dardos:** diana en la pared de un bar con foco y letrero de neón; los dardos vuelan y se quedan clavados.
 - **Laberinto:** bandeja de madera que se inclina con los celulares, bolitas metálicas, monedas que giran y una bandera ondeando.
 - **Jonrón:** estadio de noche con torres de luz y público; las bolas bateadas dejan estela y los jonrones sueltan fuegos artificiales.
 - **Pesca:** corte del lago al atardecer con muelle, algas que se mecen, burbujas y peces 3D.
-- **Robo Box:** ring con cuerdas y público; un robot sostiene las almohadillas que se encienden y se cae con el K.O.
 - **Tambores:** tres tambores en un escenario con faroles; las notas llegan por carriles de neón.
 - **Grafiti:** callejón de noche con muro de ladrillo; la pintura escurre y un rodillo 3D limpia el muro.
 - **Trivia:** estudio de concurso con pantalla gigante, luces que barren y un atril por jugador que se enciende al responder.

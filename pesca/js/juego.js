@@ -214,9 +214,25 @@ class JuegoPesca extends Juego3D {
     const lista = this.activos();
     const i = Math.max(0, lista.indexOf(j));
     const n = Math.max(1, lista.length);
-    const visible = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2)) * this.camara.aspect * 19 * 2 * 0.92;
-    const ancho = Math.min(ANCHO, visible);
+    const ancho = this.anchoVisible();
     return { x: ancho * ((i + 0.5) / n) - ancho / 2, y: MUELLE_Y + 0.08 };
+  }
+
+  anchoVisible() {
+    const visible = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2)) * this.camara.aspect * 19 * 2 * 0.92;
+    return Math.min(ANCHO, visible);
+  }
+
+  // Sube el anzuelo de regreso a la caña para poder lanzar otra vez.
+  recogerTodo(j) {
+    if (j.pez) {
+      j.pez.presa = null;
+      j.pez = null;
+    }
+    if (j.anzuelo) {
+      j.estado = 'recogiendo';
+      this.sonido.tono(700, 0.12, { tipo: 'triangle', vol: 0.06, hasta: 1100 });
+    } else j.estado = 'listo';
   }
 
   punta(j) {
@@ -247,9 +263,10 @@ class JuegoPesca extends Juego3D {
         const fuerza = limitar(Number(m.fuerza) || 0.6, 0.2, 1);
         const p = this.muelle(j);
         const lado = p.x < 0 ? 1 : -1;
-        const destino = limitar(p.x + lado * ANCHO * (0.08 + fuerza * 0.3), -ANCHO / 2 + 0.5, ANCHO / 2 - 0.5);
+        const borde = this.anchoVisible() / 2 - 0.8;
+        const destino = limitar(p.x + lado * ANCHO * (0.08 + fuerza * 0.3), -borde, borde);
         const t = this.punta(j);
-        j.anzuelo = { x: t.x, y: t.y, desde: { x: t.x, y: t.y }, hasta: destino, t: 0 };
+        j.anzuelo = { x: t.x, y: t.y, desde: { x: t.x, y: t.y }, hasta: destino, t: 0, espera: 0 };
         j.estado = 'lanzando';
         this.sonido.lanzar();
       } else if (j.estado === 'pica') {
@@ -259,9 +276,13 @@ class JuegoPesca extends Juego3D {
         this.sonido.tono(500, 0.15, { tipo: 'square', vol: 0.08, hasta: 900 });
       } else if (j.estado === 'pelea') {
         this.recoger(j, 2);
+      } else if (j.estado === 'hundiendo') {
+        // un latigazo sin pez saca el anzuelo para volver a lanzar
+        this.recogerTodo(j);
       }
     } else if (m.t === 'boton' && m.id === 'recoger') {
-      this.recoger(j, 1);
+      if (j.estado === 'hundiendo') this.recogerTodo(j);
+      else this.recoger(j, 1);
     }
   }
 
@@ -295,9 +316,30 @@ class JuegoPesca extends Juego3D {
     this.peces = quedan;
     if (Math.random() < dt * 3) this.chispas3d.emitir(new THREE.Vector3(azar(-16, 16), FONDO + 0.3, azar(-1, 1.5)), '#d8f4ff', 1, { vel: 0.2, vida: 3, tam: azar(0.05, 0.12), grav: -2.5, arriba: 0, brillo: 1 });
 
+    for (const j of this.jugadores.values()) {
+      // si alguien se desconecta suelta su pez y su anzuelo
+      if (!j.activo && j.estado !== 'listo') {
+        if (j.pez) j.pez.presa = null;
+        Object.assign(j, { estado: 'listo', pez: null, anzuelo: null });
+      }
+      // nunca quedarse en un estado imposible
+      if (j.estado !== 'listo' && !j.anzuelo) j.estado = 'listo';
+      if ((j.estado === 'pica' || j.estado === 'pelea') && (!j.pez || !this.peces.includes(j.pez))) {
+        j.pez = null;
+        j.estado = 'hundiendo';
+      }
+    }
     for (const j of this.activos()) {
       const a = j.anzuelo;
-      if (j.estado === 'lanzando') {
+      if (j.estado === 'recogiendo') {
+        const t = this.punta(j);
+        a.y += 9 * dt;
+        a.x += (t.x - a.x) * Math.min(1, dt * 3);
+        if (a.y >= SUP + 0.1) {
+          j.anzuelo = null;
+          j.estado = 'listo';
+        }
+      } else if (j.estado === 'lanzando') {
         a.t += dt / 0.6;
         const k = Math.min(1, a.t);
         a.x = a.desde.x + (a.hasta - a.desde.x) * k;
@@ -309,9 +351,25 @@ class JuegoPesca extends Juego3D {
         }
       } else if (j.estado === 'hundiendo') {
         a.y = Math.max(FONDO + 0.13, a.y - H * 0.1 * dt);
+        a.espera = (a.espera || 0) + dt;
         if (a.y > SUP + 0.07) {
           j.estado = 'listo';
           j.anzuelo = null;
+          continue;
+        }
+        // los peces cercanos se acercan a curiosear el anzuelo
+        for (const p of this.peces) {
+          if (p.presa || p.tipo.bota) continue;
+          const d = Math.hypot(p.x - a.x, p.y - a.y);
+          if (d < 4) {
+            p.y += Math.sign(a.y - p.y) * Math.min(Math.abs(a.y - p.y), 1.5 * dt);
+            if (Math.sign(a.x - p.x) !== p.dir && d < 2.5) p.dir = Math.sign(a.x - p.x) || p.dir;
+          }
+        }
+        // si nada pica en un buen rato, se recoge solo
+        if (a.espera > 9) {
+          this.recogerTodo(j);
+          this.avisar(j, 'aviso', { texto: 'Nada picó, ¡lanza otra vez!' });
           continue;
         }
         for (const p of this.peces) {
@@ -339,6 +397,7 @@ class JuegoPesca extends Juego3D {
         }
       } else if (j.estado === 'pica') {
         j.pica -= dt;
+        a.espera = (a.espera || 0) + dt;
         j.pez.x = a.x + Math.sin(this.reloj * 30) * 0.06;
         j.pez.y = a.y - 0.26;
         if (j.pica <= 0) {
@@ -352,6 +411,7 @@ class JuegoPesca extends Juego3D {
         const p = j.pez;
         a.y -= H * 0.05 * p.tipo.fuerza * dt;
         a.x += Math.sin(this.reloj * 3 + p.tipo.fuerza) * ANCHO * 0.05 * dt;
+        a.x = limitar(a.x, -this.anchoVisible() / 2 + 0.8, this.anchoVisible() / 2 - 0.8);
         p.x = a.x;
         p.y = a.y - 0.26;
         if (a.y <= FONDO + 0.07) {
@@ -441,7 +501,7 @@ class JuegoPesca extends Juego3D {
       if (!j.m) continue;
       const mu = this.muelle(j);
       const p = this.aPantalla(new THREE.Vector3(mu.x, mu.y + 2.9, -1.3));
-      const estado = { listo: '¡LANZA!', lanzando: '…', hundiendo: 'esperando', pica: '¡JALA YA!', pelea: '¡RECOGE!' }[j.estado];
+      const estado = { listo: '¡LANZA!', lanzando: '…', hundiendo: 'esperando', recogiendo: 'recogiendo…', pica: '¡JALA YA!', pelea: '¡RECOGE!' }[j.estado];
       pastilla(c, p.x, p.y, `${j.nombre} · ${estado}`, { tam: fs, alinear: 'center', fondo: j.estado === 'pica' ? '#f2a516' : j.color, color: j.estado === 'pica' ? '#1d1a2b' : '#fffaf0' });
     }
     this.marcador(c, ['🎣 PESCA']);

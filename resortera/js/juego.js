@@ -5,10 +5,15 @@ import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
 const ROBOT = 500;
 const RB = 0.36; // radio de la piedra
 const RR = 0.42; // radio del robotito
-const ORIGEN = new THREE.Vector3(-11, 2.6, 0);
+const ORIGEN = new THREE.Vector3(0, 2.2, 5); // la resortera mira hacia el fondo (-z)
 const G = 9.82;
 const PUNTOS_TRAYECTORIA = 16;
 const rad = (g) => (g * Math.PI) / 180;
+// dirección del tiro según donde apunta el celular: x = izquierda/derecha, y = altura
+const giroDe = (j) => rad(limitar(j.sx, -1.2, 1.2) * 26);
+const alturaDe = (j) => rad(10 + ((limitar(j.sy, -1, 1) + 1) / 2) * 38);
+const velocidad = (fuerza) => 10.5 + 3 * fuerza;
+const FUERZA_GUIA = 0.6;
 
 const MATERIALES = {
   madera: { vida: 60, puntos: 20, masa: 1.2 },
@@ -106,10 +111,10 @@ class JuegoResortera extends Juego3D {
     e.fog = new THREE.Fog('#cfe6f5', 70, 160);
     e.add(new THREE.HemisphereLight('#ffffff', '#4a7a3a', 1.3));
     const sol = new THREE.DirectionalLight('#fff2d8', 2.6);
-    sol.position.set(-8, 20, 14);
+    sol.position.set(-10, 22, 8);
     sol.castShadow = true;
     sol.shadow.mapSize.set(2048, 2048);
-    Object.assign(sol.shadow.camera, { left: -22, right: 22, top: 16, bottom: -6, near: 1, far: 60 });
+    Object.assign(sol.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 60 });
     e.add(sol);
     const pasto = new THREE.Mesh(new THREE.PlaneGeometry(200, 100), new THREE.MeshStandardMaterial({ map: texturaPasto(), roughness: 1 }));
     pasto.rotation.x = -Math.PI / 2;
@@ -119,7 +124,7 @@ class JuegoResortera extends Juego3D {
     const colina = new THREE.MeshStandardMaterial({ color: '#3f8a4a', roughness: 1, flatShading: true });
     for (let i = 0; i < 9; i++) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(azar(8, 16), 12, 8), colina);
-      m.position.set(-60 + i * 15 + azar(-3, 3), -azar(5, 9), -azar(60, 75));
+      m.position.set(-60 + i * 15 + azar(-3, 3), -azar(5, 9), -azar(65, 80));
       e.add(m);
     }
     const nube = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
@@ -130,23 +135,23 @@ class JuegoResortera extends Juego3D {
         s.position.set(k * 1.6, azar(-0.3, 0.5), azar(-0.5, 0.5));
         g.add(s);
       }
-      g.position.set(-30 + i * 12, azar(14, 20), -azar(25, 40));
+      g.position.set(-30 + i * 12, azar(12, 18), -azar(40, 55));
       e.add(g);
     }
     // resortera
     const palo = new THREE.MeshStandardMaterial({ color: '#6b3f1d', roughness: 0.8 });
     const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, ORIGEN.y - 0.6, 10), palo);
-    tronco.position.set(ORIGEN.x, (ORIGEN.y - 0.6) / 2, 0);
+    tronco.position.set(ORIGEN.x, (ORIGEN.y - 0.6) / 2, ORIGEN.z);
     tronco.castShadow = true;
     e.add(tronco);
     this.puntas = [];
     for (const l of [-1, 1]) {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.3, 8), palo);
-      b.position.set(ORIGEN.x, ORIGEN.y - 0.1, l * 0.45);
-      b.rotation.x = l * 0.45;
+      b.position.set(ORIGEN.x + l * 0.45, ORIGEN.y - 0.1, ORIGEN.z);
+      b.rotation.z = -l * 0.45;
       b.castShadow = true;
       e.add(b);
-      this.puntas.push(new THREE.Vector3(ORIGEN.x, ORIGEN.y + 0.45, l * 0.72));
+      this.puntas.push(new THREE.Vector3(ORIGEN.x + l * 0.72, ORIGEN.y + 0.45, ORIGEN.z));
     }
     this.liga = new THREE.Line(new THREE.BufferGeometry().setFromPoints([this.puntas[0], ORIGEN, this.puntas[1]]), new THREE.LineBasicMaterial({ color: '#3a1f0c' }));
     e.add(this.liga);
@@ -194,8 +199,8 @@ class JuegoResortera extends Juego3D {
   }
 
   construir() {
-    const inicio = 0.5;
-    const fin = 13;
+    const inicio = -8;
+    const fin = 8;
     const torres = Math.min(3, 1 + Math.ceil(this.nivel / 2));
     const ancho = (fin - inicio) / torres;
     const mats = ['madera', 'piedra', 'vidrio'];
@@ -205,34 +210,35 @@ class JuegoResortera extends Juego3D {
       return r / 233280;
     };
     for (let t = 0; t < torres; t++) {
-      const cx = inicio + ancho * (t + 0.5);
+      const cx = torres === 1 ? 0 : inicio + ancho * (t + 0.5);
+      const cz = -7 - ((t + this.nivel) % 2) * 2.5 - azarFijo() * 1.5;
       const pisos = Math.min(4, 1 + Math.floor(azarFijo() * (1 + this.nivel * 0.6)) + (t === torres - 1 ? 1 : 0));
-      const mitad = Math.min(1.3, ancho * 0.36);
+      const mitad = Math.min(1.2, ancho * 0.3);
       let base = 0;
       for (let p = 0; p < pisos; p++) {
         const mat = mats[Math.floor(azarFijo() * (this.nivel > 1 ? 3 : 2))];
-        this.bloque(cx - mitad, base + 1, 0.5, 2, mat);
-        this.bloque(cx + mitad, base + 1, 0.5, 2, mat);
-        this.robot(cx, base + RR, ['#ff5d7a', '#ffb020', '#5dff9a', '#9d7bff'][p % 4]);
+        this.bloque(cx - mitad, base + 1, 0.5, 2, mat, cz);
+        this.bloque(cx + mitad, base + 1, 0.5, 2, mat, cz);
+        this.robot(cx, base + RR, ['#ff5d7a', '#ffb020', '#5dff9a', '#9d7bff'][p % 4], cz);
         base += 2;
-        this.bloque(cx, base + 0.225, mitad * 2 + 0.9, 0.45, mats[Math.floor(azarFijo() * 2)]);
+        this.bloque(cx, base + 0.225, mitad * 2 + 0.9, 0.45, mats[Math.floor(azarFijo() * 2)], cz);
         base += 0.45;
       }
-      this.robot(cx, base + RR, '#ffd400');
+      this.robot(cx, base + RR, '#ffd400', cz);
     }
   }
 
-  bloque(x, y, w, h, mat) {
+  bloque(x, y, w, h, mat, z = 0) {
     const M = MATERIALES[mat];
     const fondo = 1.4;
     const cuerpo = new CANNON.Body({ mass: M.masa * w * h, material: this.mBloque, shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, fondo / 2)) });
-    cuerpo.position.set(x, y, 0);
+    cuerpo.position.set(x, y, z);
     cuerpo.allowSleep = true;
     cuerpo.sleepSpeedLimit = 0.15;
     cuerpo.sleep();
     const malla = new THREE.Mesh(new THREE.BoxGeometry(w, h, fondo), this.matBloque(mat));
     malla.castShadow = malla.receiveShadow = true;
-    malla.position.set(x, y, 0);
+    malla.position.set(x, y, z);
     this.escena.add(malla);
     this.mundo.addBody(cuerpo);
     const b = { tipo: 'bloque', mat, vida: M.vida, cuerpo, malla, enMundo: true, golpe: 0, ultimo: null };
@@ -240,9 +246,9 @@ class JuegoResortera extends Juego3D {
     this.bloques.push(b);
   }
 
-  robot(x, y, color) {
+  robot(x, y, color, z = 0) {
     const cuerpo = new CANNON.Body({ mass: 0.8, material: this.mBloque, shape: new CANNON.Sphere(RR), angularDamping: 0.4 });
-    cuerpo.position.set(x, y, 0);
+    cuerpo.position.set(x, y, z);
     cuerpo.allowSleep = true;
     cuerpo.sleep();
     const g = new THREE.Group();
@@ -263,10 +269,10 @@ class JuegoResortera extends Juego3D {
     const bolita = new THREE.Mesh(new THREE.SphereGeometry(RR * 0.15, 10, 8), ojoMat);
     bolita.position.y = RR * 1.4;
     g.add(cab, visor, antena, bolita);
-    g.position.set(x, y, 0);
+    g.position.set(x, y, z);
     this.escena.add(g);
     this.mundo.addBody(cuerpo);
-    const rb = { tipo: 'robot', vivo: true, cuerpo, malla: g, ojos, enMundo: true, y0: y, ultimo: null, fase: Math.random() * 3 };
+    const rb = { tipo: 'robot', vivo: true, cuerpo, malla: g, ojos, enMundo: true, y0: y, z0: z, ultimo: null, fase: Math.random() * 3 };
     cuerpo.addEventListener('collide', (e) => this.choque(rb, e));
     this.robots.push(rb);
   }
@@ -307,9 +313,9 @@ class JuegoResortera extends Juego3D {
     this.bloques = this.bloques.filter((x) => x !== b);
     for (const o of this.bloques) o.cuerpo.wakeUp();
     for (const o of this.robots) o.cuerpo.wakeUp();
-    const j = b.ultimo && this.jugadores.get(b.ultimo);
+    const j = this.culpable(b);
     if (j) {
-      this.sumar(j, M.puntos, null, null, 'puntos');
+      this.sumar(j, M.puntos, null, null, 'bueno');
       this.texto3D(pos, `+${M.puntos}`, j.color, 0.8);
     }
     this.sonido.golpe();
@@ -325,17 +331,24 @@ class JuegoResortera extends Juego3D {
     for (const o of this.bloques) o.cuerpo.wakeUp();
     this.temblor = 0.5;
     this.sonido.explosion();
-    const j = rb.ultimo && this.jugadores.get(rb.ultimo);
+    const j = this.culpable(rb);
     if (j) {
       j.robots++;
-      this.sumar(j, ROBOT, null, null, 'robot');
+      this.sumar(j, ROBOT, null, null, 'bueno', { fuerte: true });
       this.texto3D(pos.add(new THREE.Vector3(0, 0.8, 0)), `+${ROBOT}`, j.color, 1.1, Math.round(this.h * 0.05));
     }
   }
 
+  // Quién se lleva los puntos: el último que lo tocó o, si cayó por el derrumbe, quien tiró la última piedra.
+  culpable(o) {
+    if (o.ultimo && this.jugadores.get(o.ultimo)) return this.jugadores.get(o.ultimo);
+    const u = this.ultimoTiro;
+    return u && this.reloj - u.t < 5 ? this.jugadores.get(u.token) : null;
+  }
+
   // ---------- jugadores ----------
   nuevoJugador() {
-    return { ang: 40, tension: 0, robots: 0, tiros: 0, ultimo: 0, puntos3d: null };
+    return { robots: 0, tiros: 0, ultimo: 0, disparo: 0, puntos3d: null };
   }
 
   alEntrar(j) {
@@ -356,29 +369,29 @@ class JuegoResortera extends Juego3D {
   }
 
   alMensaje(j, m) {
-    if (m.t === 'apunta') {
-      j.ang = limitar(Number(m.ang) || 40, 0, 85);
-      j.tension = limitar(Number(m.tension) || 0, 0, 1);
-    } else if (m.t === 'lanza') {
-      this.lanzar(j, limitar(Number(m.ang) || 40, 0, 85), limitar(Number(m.fuerza) || 0.5, 0.15, 1));
+    if (m.t !== 'golpe') return;
+    // el celular manda hacia dónde apuntaba antes del empujón
+    if (Number.isFinite(m.x) && Number.isFinite(m.y)) {
+      j.x = j.sx = limitar(m.x, -1.5, 1.5);
+      j.y = j.sy = limitar(m.y, -1.5, 1.5);
     }
+    this.lanzar(j, limitar(Number(m.fuerza) || 0.6, 0.2, 1));
   }
 
-  velocidad(fuerza) {
-    return 7.5 + 9 * fuerza;
-  }
-
-  lanzar(j, ang, fuerza) {
+  lanzar(j, fuerza) {
     if (!this.jugando) return;
     const ahora = performance.now();
     if (ahora - j.ultimo < 600) return;
     j.ultimo = ahora;
     j.tiros++;
-    j.tension = 0;
-    const v = this.velocidad(fuerza);
+    j.disparo = 0.35;
+    this.ultimoTiro = { token: j.token, t: this.reloj };
+    const v = velocidad(fuerza);
+    const giro = giroDe(j);
+    const alto = alturaDe(j);
     const cuerpo = new CANNON.Body({ mass: 4, material: this.mBola, shape: new CANNON.Sphere(RB), linearDamping: 0.01, angularDamping: 0.2 });
-    cuerpo.position.set(ORIGEN.x, ORIGEN.y, 0);
-    cuerpo.velocity.set(Math.cos(rad(ang)) * v, Math.sin(rad(ang)) * v, 0);
+    cuerpo.position.set(ORIGEN.x, ORIGEN.y, ORIGEN.z);
+    cuerpo.velocity.set(Math.sin(giro) * Math.cos(alto) * v, Math.sin(alto) * v, -Math.cos(giro) * Math.cos(alto) * v);
     cuerpo.userData = { token: j.token };
     this.mundo.addBody(cuerpo);
     const malla = new THREE.Mesh(this.geoBola, new THREE.MeshStandardMaterial({ color: j.color, roughness: 0.35, metalness: 0.1 }));
@@ -394,15 +407,18 @@ class JuegoResortera extends Juego3D {
   }
 
   demo(k) {
-    if (k === 5) {
-      let i = 0;
-      for (const j of this.jugadores.values()) this.lanzar(j, 28 + i * 6, 0.75 + 0.1 * i++);
+    let i = 0;
+    for (const j of this.jugadores.values()) {
+      j.x = Math.sin(k * 0.3 + i) * 0.7;
+      j.y = -0.2 + Math.cos(k * 0.2 + i) * 0.3;
+      if (k % 6 === i++) this.lanzar(j, 0.7);
     }
   }
 
   // ---------- ciclo ----------
   actualizar(dt) {
     this.actualizarComun(dt);
+    this.suavizar(dt, 12);
     this.mundo.step(1 / 120, dt, 10);
     this.procesarChoques();
     for (const b of this.bloques) {
@@ -423,7 +439,7 @@ class JuegoResortera extends Juego3D {
       for (const o of rb.ojos) o.scale.y = parpadeo ? 0.15 : 1;
       // si se cae de su piso o se voltea mucho, se rompe
       const arriba = new THREE.Vector3(0, 1, 0).applyQuaternion(rb.malla.quaternion).y;
-      if (rb.cuerpo.position.y < rb.y0 - 1.2 || rb.cuerpo.position.y < 0 || arriba < 0.2 || Math.abs(rb.cuerpo.position.z) > 2) this.matarRobot(rb);
+      if (rb.cuerpo.position.y < rb.y0 - 1.2 || rb.cuerpo.position.y < 0 || arriba < 0.2 || Math.abs(rb.cuerpo.position.z - rb.z0) > 2) this.matarRobot(rb);
     }
     this.robots = this.robots.filter((rb) => rb.vivo);
     for (const b of this.bolas) {
@@ -434,14 +450,14 @@ class JuegoResortera extends Juego3D {
     }
     const quedan = [];
     for (const b of this.bolas) {
-      if (b.vida <= 0 || b.quieta > 1 || b.cuerpo.position.x > 30 || b.cuerpo.position.y < -5) this.quitarBola(b);
+      if (b.vida <= 0 || b.quieta > 1 || b.cuerpo.position.z < -40 || Math.abs(b.cuerpo.position.x) > 30 || b.cuerpo.position.y < -5) this.quitarBola(b);
       else quedan.push(b);
     }
     this.bolas = quedan;
     if (this.jugando && !this.robots.length) {
       if (this.cambio === 0) {
         this.cambio = 2.2;
-        this.texto3D(new THREE.Vector3(6, 7, 0), '¡TORRE DERRIBADA!', '#ffd400', 2, Math.round(this.h * 0.07));
+        this.texto3D(new THREE.Vector3(0, 7, -8), '¡TORRE DERRIBADA!', '#ffd400', 2, Math.round(this.h * 0.07));
         this.sonido.moneda(0);
         this.sonido.moneda(4);
       } else {
@@ -454,36 +470,39 @@ class JuegoResortera extends Juego3D {
   }
 
   moverResortera() {
+    // la liga se estira hacia atrás un instante después de cada tiro
     const activos = this.activos();
-    const tenso = activos.reduce((m, j) => (j.tension > (m ? m.tension : 0) ? j : m), null);
-    const jalon = tenso ? tenso.tension * 1.3 : 0;
-    const a = tenso ? rad(tenso.ang) : 0;
-    const p = ORIGEN.clone().add(new THREE.Vector3(-Math.cos(a) * jalon, -Math.sin(a) * jalon, 0));
+    const ultimo = activos.reduce((m, j) => ((j.disparo || 0) > (m ? m.disparo || 0 : 0) ? j : m), null);
+    const jalon = ultimo ? Math.sin((ultimo.disparo / 0.35) * Math.PI) * 0.9 : 0;
+    const p = ORIGEN.clone().add(new THREE.Vector3(0, -jalon * 0.3, jalon));
     this.liga.geometry.setFromPoints([this.puntas[0], p, this.puntas[1]]);
     this.bolsa.position.copy(p);
-    this.bolsa.visible = !!(tenso && tenso.tension > 0.05);
-    if (this.bolsa.visible) this.bolsa.material.color.set(tenso.color);
+    this.bolsa.visible = activos.length > 0;
+    this.bolsa.material.color.set(ultimo ? ultimo.color : activos[0] ? activos[0].color : '#888');
     for (const j of this.jugadores.values()) {
+      j.disparo = Math.max(0, (j.disparo || 0) - 1 / 60);
       if (!j.puntos3d) continue;
       const ver = this.jugando && j.activo;
-      const v = this.velocidad(Math.max(0.15, j.tension));
-      const vx = Math.cos(rad(j.ang)) * v;
-      const vy = Math.sin(rad(j.ang)) * v;
-      j.puntos3d[0].material.opacity = j.tension > 0.05 ? 0.9 : 0.35;
+      const v = velocidad(FUERZA_GUIA);
+      const giro = giroDe(j);
+      const alto = alturaDe(j);
+      const vx = Math.sin(giro) * Math.cos(alto) * v;
+      const vy = Math.sin(alto) * v;
+      const vz = -Math.cos(giro) * Math.cos(alto) * v;
       j.puntos3d.forEach((pt, i) => {
-        const t = (i + 1) * 0.08;
+        const t = (i + 1) * 0.07;
         const y = ORIGEN.y + vy * t - 0.5 * G * t * t;
         pt.visible = ver && y > 0;
-        pt.position.set(ORIGEN.x + vx * t, y, 0);
-        pt.scale.setScalar(1 - (i / PUNTOS_TRAYECTORIA) * 0.6);
+        pt.position.set(ORIGEN.x + vx * t, y, ORIGEN.z + vz * t);
+        pt.scale.setScalar(1.3 - (i / PUNTOS_TRAYECTORIA) * 0.7);
       });
     }
   }
 
   moverCamara() {
-    const estrecho = Math.max(1, 1.7 / Math.max(0.4, this.camara.aspect));
-    this.camara.position.set(1, 4.5 + estrecho * 1.5, 14 * estrecho + 4);
-    this.camara.lookAt(1, 3.2, 0);
+    const estrecho = Math.max(1, 1.6 / Math.max(0.4, this.camara.aspect));
+    this.camara.position.set(0, 4.6 + estrecho * 1.2, ORIGEN.z + 4 + estrecho * 3);
+    this.camara.lookAt(0, 2.4, -7);
   }
 
   dibujar2D(c) {
@@ -491,7 +510,7 @@ class JuegoResortera extends Juego3D {
     const fn = Math.max(12, Math.round(h * 0.022));
     const lista = this.activos();
     lista.forEach((j, i) => {
-      rotulo(c, `● ${j.nombre}${j.tension > 0.05 ? ' 💪' : ''}`, 16, h - fn * 1.2 - (lista.length - 1 - i) * fn * 1.4, { tam: fn, color: j.color, alinear: 'left' });
+      rotulo(c, `● ${j.nombre}`, 16, h - fn * 1.2 - (lista.length - 1 - i) * fn * 1.4, { tam: fn, color: j.color, alinear: 'left' });
     });
     hud(c, w, h, [`🪃 TORRE ${this.nivel}`, `🤖 ${this.robots.length}`], [this.restante != null ? `⏱ ${reloj(this.restante)}` : null]);
   }
@@ -514,9 +533,9 @@ export default {
   id: 'resortera',
   nombre: 'Resortera Loca',
   color: '#f2a516',
-  resumen: 'Jala y lanza para derribar las torres de robotitos.',
-  como: 'Apunta a la pantalla e inclina para la altura. Jala el celular hacia ti para tensar y empújalo hacia la pantalla para lanzar.',
-  control: { tipo: 'resortera' },
+  resumen: 'Apunta y dale un empujón al celular para derribar las torres de robotitos.',
+  como: 'Apunta el celular a la torre (arriba para tirar más alto) y dale un empujón rápido hacia la pantalla para soltar la piedra. También puedes tocar ¡LANZA!.',
+  control: { tipo: 'golpe', apuntar: true, clave: 'resortera', boton: '🪃 ¡LANZA!', umbral: 11, pausa: 500 },
   crear: (canvas, audio) => new JuegoResortera(canvas, audio),
   musica: (audio) =>
     audio.sonido.musica({

@@ -12,10 +12,9 @@ import laberinto from '../laberinto/js/juego.js?v=3';
 import beisbol from '../beisbol/js/juego.js?v=3';
 import pesca from '../pesca/js/juego.js?v=3';
 import carros from '../carros/js/juego.js?v=3';
-import boxeo from '../boxeo/js/juego.js?v=3';
 import tambores from '../tambores/js/juego.js?v=3';
 import tenis from '../tenis/js/juego.js?v=3';
 import grafiti from '../grafiti/js/juego.js?v=3';
 import trivia from '../trivia/js/juego.js?v=3';
 
-new Maraton([patos, corte, circo, bolos, zombis, nave, resortera, carrera, dardos, laberinto, beisbol, pesca, carros, boxeo, tambores, tenis, grafiti, trivia]);
+new Maraton([patos, corte, circo, bolos, zombis, nave, resortera, carrera, dardos, laberinto, beisbol, pesca, carros, tambores, tenis, grafiti, trivia]);

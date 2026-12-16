@@ -73,7 +73,7 @@ function zonaApuntar(q, app, { clave, titulo = '🎯 CENTRAR', ayuda = 'Apunta e
 
 const ZONA = '<div class="zona"><div class="mira"><i></i></div><div class="texto-zona"><b></b><small></small></div></div>';
 
-function detectorGolpe(app, alGolpe, umbral = 13) {
+function detectorGolpe(app, alGolpe, umbral = 13, pausa = 450) {
   let pico = 0;
   let desde = 0;
   let ultimo = 0;
@@ -87,7 +87,7 @@ function detectorGolpe(app, alGolpe, umbral = 13) {
         desde = 0;
         ultimo = ahora;
       }
-    } else if (m > umbral && ahora - ultimo > 450) {
+    } else if (m > umbral && ahora - ultimo > pausa) {
       desde = ahora;
       pico = m;
     }
@@ -370,14 +370,24 @@ export const MANDOS = {
        ${cfg.apuntar ? '<div class="herramientas"><button class="boton modoBtn"></button></div>' : ''}`,
     );
     const z = cfg.apuntar ? zonaApuntar(q, app, { clave: cfg.clave || 'golpe' }) : null;
-    const golpe = (fuerza) => {
+    // guarda hacia dónde apuntaba el celular justo antes del movimiento:
+    // al dar el golpe la mira se mueve y elegiría otro lugar
+    const historia = [];
+    let golpeT = -1e9;
+    const antes = (ms) => {
+      const limite = performance.now() - ms;
+      for (let i = historia.length - 1; i >= 0; i--) if (historia[i].t <= limite) return historia[i].v;
+      return historia.length ? historia[0].v : z.valor();
+    };
+    const golpe = (fuerza, conSensor) => {
       if (!app.control.conectado) return;
-      const v = z ? z.valor() : { x: 0, y: 0 };
+      const v = z ? (conSensor && !z.dedo ? antes(260) : z.valor()) : { x: 0, y: 0 };
+      if (conSensor) golpeT = performance.now();
       app.enviar({ t: 'golpe', fuerza: Math.round(fuerza * 100) / 100, x: Math.round(v.x * 1000) / 1000, y: Math.round(v.y * 1000) / 1000 });
       app.vib(30);
       app.efecto(q('.golpeBtn'), 'destello');
     };
-    detectorGolpe(app, golpe, cfg.umbral || 13);
+    detectorGolpe(app, (f) => golpe(f, true), cfg.umbral || 13, cfg.pausa || 450);
     q('.golpeBtn').addEventListener('pointerdown', (e) => {
       e.preventDefault();
       golpe(0.7);
@@ -390,7 +400,14 @@ export const MANDOS = {
         app.efecto(q('.extraBtn'), 'destello');
       });
     const fuera = [
-      app.on('cuadro', () => z && app.enviarPosicion(z.valor())),
+      app.on('cuadro', () => {
+        if (!z) return;
+        const v = z.valor();
+        historia.push({ t: performance.now(), v: { x: v.x, y: v.y } });
+        while (historia.length > 40) historia.shift();
+        // mientras dura el golpe se sigue enviando la mira de antes, para que no brinque
+        app.enviarPosicion(performance.now() - golpeT < 350 ? antes(260) : v);
+      }),
       app.on('mensaje', (m) => {
         if (m.t !== 'fx') return;
         if (m.k === 'bueno') app.vib(m.fuerte ? [40, 30, 80] : 35);
