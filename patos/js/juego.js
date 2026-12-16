@@ -147,6 +147,113 @@ class JuegoPatos extends Juego3D {
       e.add(g);
       this.juncos.push(g);
     }
+    this.armarPerro();
+  }
+
+  // Matorrales al frente y el perro burlón que se esconde detrás.
+  armarPerro() {
+    const e = this.escena;
+    const hoja = [new THREE.MeshStandardMaterial({ color: '#3f7f34', roughness: 1, flatShading: true }), new THREE.MeshStandardMaterial({ color: '#4f9a3c', roughness: 1, flatShading: true })];
+    this.matorrales = [-5.5, 0, 5.5];
+    const z = -3.2;
+    for (const x of this.matorrales) {
+      for (let k = 0; k < 9; k++) {
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(azar(0.55, 0.85), 0), hoja[k % 2]);
+        m.position.set(x + azar(-1.4, 1.4), azar(0.2, 0.6), z + 0.35 + azar(-0.2, 0.3));
+        m.castShadow = true;
+        e.add(m);
+      }
+    }
+    const g = new THREE.Group();
+    const blanco = new THREE.MeshStandardMaterial({ color: '#f6f2ea', roughness: 0.8 });
+    const negro = new THREE.MeshStandardMaterial({ color: '#1d1a20', roughness: 0.7 });
+    const cuerpo = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 14), blanco);
+    cuerpo.scale.set(1, 1.15, 0.85);
+    cuerpo.position.y = 0.55;
+    g.add(cuerpo);
+    const cabeza = new THREE.Group();
+    cabeza.position.y = 1.45;
+    const craneo = new THREE.Mesh(new THREE.SphereGeometry(0.45, 18, 14), blanco);
+    const hocico = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 10), blanco);
+    hocico.scale.set(1.1, 0.8, 1);
+    hocico.position.set(0, -0.12, 0.38);
+    const nariz = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), negro);
+    nariz.position.set(0, -0.02, 0.6);
+    const boca = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#7a1e2a' }));
+    boca.position.set(0, -0.22, 0.5);
+    boca.rotation.x = -0.4;
+    const lengua = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.12, 4, 8), new THREE.MeshStandardMaterial({ color: '#ff7a9a' }));
+    lengua.rotation.x = 1.2;
+    lengua.position.set(0, -0.33, 0.6);
+    // ojos cerrados de risa: arcos negros
+    for (const l of [-1, 1]) {
+      const ojo = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.018, 6, 12, Math.PI), negro);
+      ojo.position.set(l * 0.17, 0.1, 0.41);
+      cabeza.add(ojo);
+      const oreja = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), negro);
+      oreja.scale.set(0.5, 1.3, 0.8);
+      oreja.position.set(l * 0.42, -0.05, -0.02);
+      oreja.rotation.z = l * 0.35;
+      cabeza.add(oreja);
+    }
+    // manchas
+    for (const [x, y, zz, r] of [[0.25, 0.25, 0.3, 0.09], [-0.3, 0.15, 0.25, 0.07], [0.05, 0.35, -0.3, 0.1]]) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), negro);
+      m.position.set(x, y, zz);
+      cabeza.add(m);
+    }
+    for (const [x, y] of [[0.3, 0.7], [-0.25, 0.45], [0.1, 0.95]]) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), negro);
+      m.position.set(x, y, 0.45);
+      g.add(m);
+    }
+    cabeza.add(craneo, hocico, nariz, boca, lengua);
+    g.add(cabeza);
+    const panuelo = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.09, 8, 20), new THREE.MeshStandardMaterial({ color: '#e0342c', roughness: 0.6 }));
+    panuelo.rotation.x = Math.PI / 2;
+    panuelo.position.y = 1.08;
+    g.add(panuelo);
+    const patas = [-1, 1].map((l) => {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), blanco);
+      p.scale.set(1, 1.3, 1);
+      p.position.set(l * 0.5, 0.9, 0.35);
+      g.add(p);
+      return p;
+    });
+    g.traverse((o) => o.isMesh && (o.castShadow = true));
+    g.position.set(0, -2.4, z);
+    g.scale.setScalar(1.25);
+    e.add(g);
+    this.perro = { g, cabeza, patas, t: 0, sube: 0, x: 0, risa: 0 };
+  }
+
+  burla(x) {
+    const p = this.perro;
+    if (p.t <= 0) p.x = this.matorrales.reduce((a, b) => (Math.abs(b - x * 0.45) < Math.abs(a - x * 0.45) ? b : a));
+    p.t = 2.4;
+    p.risa = 0;
+  }
+
+  moverPerro(dt) {
+    const p = this.perro;
+    p.t = Math.max(0, p.t - dt);
+    const meta = p.t > 0.35 ? 1 : 0;
+    p.sube += (meta - p.sube) * Math.min(1, dt * 7);
+    const riendo = p.t > 0.35 && p.sube > 0.8;
+    const brinco = riendo ? Math.abs(Math.sin(this.reloj * 14)) * 0.12 : 0;
+    p.g.position.set(p.x, -2.4 + p.sube * 2.85 + brinco, -3.2);
+    p.g.visible = p.sube > 0.02;
+    p.cabeza.rotation.z = riendo ? Math.sin(this.reloj * 9) * 0.25 : 0;
+    p.cabeza.rotation.x = riendo ? -0.2 : 0;
+    p.patas[0].position.y = 0.9 + (riendo ? Math.abs(Math.sin(this.reloj * 14)) * 0.2 : 0);
+    p.patas[1].position.y = 0.9 + (riendo ? Math.abs(Math.cos(this.reloj * 14)) * 0.2 : 0);
+    if (riendo) {
+      p.risa -= dt;
+      if (p.risa <= 0) {
+        p.risa = 0.2;
+        this.sonido.tono(azar(430, 520), 0.12, { tipo: 'square', vol: 0.05, hasta: 330 });
+      }
+    }
   }
 
   crearPato(tipo) {
@@ -333,6 +440,7 @@ class JuegoPatos extends Juego3D {
           if (this.jugando) {
             this.escapados++;
             this.texto3D(d.pos.clone(), '¡se escapó!', '#ffffff', 0.9);
+            this.burla(d.pos.x);
             this.sonido.tono(500, 0.25, { tipo: 'square', vol: 0.04, hasta: 900 });
           }
         }
@@ -378,6 +486,12 @@ class JuegoPatos extends Juego3D {
       n.position.x += n.userData.vel * dt;
       if (n.position.x > 80) n.position.x = -80;
     }
+    this.moverPerro(dt);
+    if (this.perro.t > 0.6 && this.perro.sube > 0.8 && !this.perro.dijo) {
+      this.perro.dijo = true;
+      this.texto3D(this.perro.g.position.clone().add(new THREE.Vector3(0, 2.4, 0)), '¡JA, JA, JA!', '#ffd84a', 1.4);
+    }
+    if (this.perro.t <= 0) this.perro.dijo = false;
     for (const j of this.juncos) j.rotation.x = Math.sin(this.reloj * 1.6 + j.userData.fase) * 0.06;
     this.texAgua.offset.x += dt * 0.01;
   }

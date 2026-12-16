@@ -48,17 +48,26 @@ Apunta el celular hacia donde quieres que vaya tu nave y atraviesa los aros que 
 
 ## Juegos en 3D
 
-Tiro al Pato, Bolos, Noche de Zombis, Corte Neón, Autopista, Tenis Robot, Ruta Estelar, Carrera de Pollitos y Gran Circo están hechos en 3D con [Three.js](https://threejs.org/) (la misma biblioteca sobre la que está construido A-Frame). Se usa Three.js directo porque A-Frame impone su propio ciclo de dibujo y una sola escena por página, y la maratón necesita cambiar de juego y generar miniaturas en la misma página.
+Todos los juegos están hechos en 3D con [Three.js](https://threejs.org/) (la misma biblioteca sobre la que está construido A-Frame). Se usa Three.js directo porque A-Frame impone su propio ciclo de dibujo y una sola escena por página, y la maratón necesita cambiar de juego y generar miniaturas en la misma página.
 
 - **Bolos:** física real con [cannon-es](https://github.com/pmndrs/cannon-es): la bola rueda, los pinos chocan entre sí y caen al foso. Cada jugador tiene su carril y una sola cámara encuadra todos los carriles ocupados.
 - **Noche de Zombis:** cementerio con niebla, luna y faroles. Los zombis salen de la tierra, caminan animados y se detecta el disparo con un rayo desde la mira.
 - **Corte Neón:** túnel de neón que late con la música, cristales que se parten en dos mitades al cortarlos, espadas de luz con estela y láseres en los drops.
 - **Autopista:** carretera al atardecer con tráfico, camiones, conos que salen volando, monedas y una estrella que te hace invencible.
-- **Tiro al Pato:** laguna con juncos, árboles y nubes; los patos salen del agua aleteando y caen con salpicadura.
+- **Tiro al Pato:** laguna con juncos, árboles y nubes; los patos salen del agua aleteando y caen con salpicadura. Cuando un pato se escapa, un perro dálmata con pañuelo rojo se asoma entre los matorrales y se burla.
 - **Tenis Robot:** estadio con público animado, red y un robot rival. Un aro de tu color se encoge en el piso para marcar el momento del raquetazo.
 - **Ruta Estelar:** naves en el espacio con nebulosa y estrellas que pasan volando; los anillos de neón llegan al ritmo de la música y hay asteroides que esquivar.
 - **Carrera de Pollitos:** pista de atletismo con gradas, arco de meta y confeti; la cámara encuadra a todos los pollitos, del último al primero.
 - **Gran Circo:** carpa a rayas con focos y público; todos los acróbatas comparten la misma pista y los aros de fuego cruzan todas las filas.
+- **Resortera Loca:** torres con física real (cannon-es): los bloques de madera, piedra y vidrio se caen y se rompen, y los robotitos explotan.
+- **Dardos:** diana en la pared de un bar con foco y letrero de neón; los dardos vuelan y se quedan clavados.
+- **Laberinto:** bandeja de madera que se inclina con los celulares, bolitas metálicas, monedas que giran y una bandera ondeando.
+- **Jonrón:** estadio de noche con torres de luz y público; las bolas bateadas dejan estela y los jonrones sueltan fuegos artificiales.
+- **Pesca:** corte del lago al atardecer con muelle, algas que se mecen, burbujas y peces 3D.
+- **Robo Box:** ring con cuerdas y público; un robot sostiene las almohadillas que se encienden y se cae con el K.O.
+- **Tambores:** tres tambores en un escenario con faroles; las notas llegan por carriles de neón.
+- **Grafiti:** callejón de noche con muro de ladrillo; la pintura escurre y un rodillo 3D limpia el muro.
+- **Trivia:** estudio de concurso con pantalla gigante, luces que barren y un atril por jugador que se enciende al responder.
 
 Ningún juego divide la pantalla: todos los jugadores comparten la misma escena, así se ve bien aunque haya muchos.
 
@@ -76,7 +85,7 @@ comun/
   controles.js        → tipos de control del celular (apuntar, pistola, golpe, salto, inclinar…)
   red-control.js      → conexión del celular a la sala
   sensor.js           → hacia dónde apunta el celular y su aceleración
-  base.js             → JuegoBase: jugadores, puntos, textos y partículas (juegos 2D)
+  base.js             → JuegoBase: jugadores, puntos y mensajes (la base de Juego3D)
   tres.js             → Juego3D: motor 3D común (render compartido, bloom, partículas 3D, público animado)
   dibujo.js           → HUD y dibujo 2D (pastillas, rótulos, barras)
   sonido.js           → efectos y música con Web Audio

@@ -1,21 +1,202 @@
-import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, texturaCanvas, entorno, halo, Publico } from '../../comun/tres.js?v=3';
 import { pastilla } from '../../comun/dibujo.js?v=3';
 
 const VENTANA = 0.16;
 const DIF = { facil: { viaje: 1.5, pausa: 2.6 }, normal: { viaje: 1.15, pausa: 2.2 }, dificil: { viaje: 0.9, pausa: 1.9 } };
+const MONTICULO = -15;
+const BARDA = 60; // distancia de la barda (≈105 m)
+const ESCALA = BARDA / 105;
+const MANO = new THREE.Vector3(0.3, 2.1, MONTICULO + 0.6);
 
-class JuegoBeisbol extends JuegoBase {
+function texturaCampo() {
+  return texturaCanvas(1024, 1024, (c, w, h) => {
+    for (let i = 0; i < 16; i++) {
+      c.fillStyle = i % 2 ? '#3f9a46' : '#47a84e';
+      c.fillRect(0, (i * h) / 16, w, h / 16);
+    }
+    for (let i = 0; i < 9000; i++) {
+      c.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.04)';
+      c.fillRect(Math.random() * w, Math.random() * h, 2, 3);
+    }
+  });
+}
+
+class JuegoBeisbol extends Juego3D {
+  constructor(canvas, audio) {
+    super(canvas, audio, { fov: 50, brillo: { fuerza: 0.45, radio: 0.5, umbral: 0.85 } });
+    this.dif = DIF.normal;
+    this.lanzamiento = null;
+    this.proximo = 1.5;
+    this.vuelos = [];
+    this.lanzador = 0;
+    this.euforia = 0.3;
+    this.armarEscena();
+  }
+
+  armarEscena() {
+    const e = this.escena;
+    e.background = texturaCanvas(16, 512, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#0b1640');
+      g.addColorStop(0.55, '#2c4f8a');
+      g.addColorStop(1, '#8fb0e0');
+      c.fillStyle = g;
+      c.fillRect(0, 0, w, h);
+    });
+    e.environment = entorno();
+    e.environmentIntensity = 0.35;
+    e.fog = new THREE.Fog('#2c4f8a', 90, 200);
+    this.camara.position.set(0, 4.6, 9.5);
+    this.camara.lookAt(0, 2.2, -22);
+    e.add(new THREE.HemisphereLight('#dfe8ff', '#2a4a2a', 1.1));
+    const luz = new THREE.DirectionalLight('#ffffff', 2.2);
+    luz.position.set(10, 30, 10);
+    luz.castShadow = true;
+    luz.shadow.mapSize.set(2048, 2048);
+    Object.assign(luz.shadow.camera, { left: -20, right: 20, top: 10, bottom: -30, near: 1, far: 80 });
+    e.add(luz);
+    // campo
+    const tex = texturaCampo();
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(6, 6);
+    const pasto = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+    pasto.rotation.x = -Math.PI / 2;
+    pasto.position.y = -0.02;
+    pasto.receiveShadow = true;
+    e.add(pasto);
+    const tierra = new THREE.MeshStandardMaterial({ color: '#b9814c', roughness: 1 });
+    // diamante de tierra
+    const diamante = new THREE.Mesh(new THREE.PlaneGeometry(24.5, 24.5), tierra);
+    diamante.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+    diamante.position.set(0, 0.005, -16);
+    diamante.receiveShadow = true;
+    e.add(diamante);
+    const pastoInterior = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), new THREE.MeshStandardMaterial({ color: '#4aae52', roughness: 1 }));
+    pastoInterior.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+    pastoInterior.position.set(0, 0.01, -16);
+    pastoInterior.receiveShadow = true;
+    e.add(pastoInterior);
+    const monticulo = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 0.25, 32), tierra);
+    monticulo.position.set(0, 0.12, MONTICULO);
+    monticulo.receiveShadow = true;
+    e.add(monticulo);
+    const home = new THREE.Mesh(new THREE.CircleGeometry(3.5, 32), tierra);
+    home.rotation.x = -Math.PI / 2;
+    home.position.set(0, 0.012, 0);
+    e.add(home);
+    const blanco = new THREE.MeshStandardMaterial({ color: '#ffffff' });
+    const plato = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 5), blanco);
+    plato.position.set(0, 0.02, 0);
+    e.add(plato);
+    for (const [x, z] of [[15, -15], [0, -30], [-15, -15]]) e.add(caja(0.5, 0.08, 0.5, blanco, { x, y: 0.04, z }));
+    // líneas de foul
+    for (const l of [-1, 1]) {
+      const linea = new THREE.Mesh(new THREE.PlaneGeometry(0.12, BARDA * 1.42), blanco);
+      linea.rotation.set(-Math.PI / 2, 0, l * Math.PI / 4);
+      linea.position.set(l * BARDA * 0.5, 0.015, -BARDA * 0.5);
+      e.add(linea);
+    }
+    // barda curva, público y torres de luz
+    const barda = new THREE.Mesh(new THREE.CylinderGeometry(BARDA, BARDA, 3, 64, 1, true, Math.PI * 0.75, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: '#1f5a3a', side: THREE.DoubleSide, roughness: 0.8 }));
+    barda.position.y = 1.5;
+    e.add(barda);
+    const franja = new THREE.Mesh(new THREE.CylinderGeometry(BARDA - 0.05, BARDA - 0.05, 0.25, 64, 1, true, Math.PI * 0.75, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: '#f2c22e', side: THREE.DoubleSide, emissive: '#6a5000' }));
+    franja.position.y = 3;
+    e.add(franja);
+    this.publicos = [];
+    for (let k = -2; k <= 2; k++) {
+      const a = k * 0.32;
+      const d = BARDA + 2;
+      const p = new Publico(e, { x: Math.sin(a) * d, z: -Math.cos(a) * d, y: 0, ancho: 20, filas: 9, giro: -a, paso: 0.8 });
+      this.publicos.push(p);
+    }
+    for (const [x, z] of [[-40, -48], [40, -48], [-30, 8], [30, 8]]) {
+      e.add(caja(0.6, 26, 0.6, new THREE.MeshStandardMaterial({ color: '#6a6f78', metalness: 0.6 }), { x, y: 13, z }));
+      const panel = caja(5, 2.5, 0.4, new THREE.MeshBasicMaterial({ color: '#fffbe8' }), { x, y: 26.5, z, sombra: false });
+      panel.lookAt(0, 0, -15);
+      e.add(panel);
+      const h = halo('#fff4d0', 14, 0.55);
+      h.position.set(x, 26.5, z);
+      e.add(h);
+    }
+    // lanzador
+    this.pitcher = this.crearPersona('#c9d1dc', '#2f3a4a', false);
+    this.pitcher.g.position.set(0, 0.25, MONTICULO);
+    this.pitcher.g.rotation.y = 0;
+    // pelota
+    this.bola = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 12), new THREE.MeshStandardMaterial({ color: '#fbfaf5', roughness: 0.5 }));
+    this.bola.castShadow = true;
+    e.add(this.bola);
+    this.geoBola = this.bola.geometry;
+    this.matBola = this.bola.material;
+  }
+
+  crearPersona(color, pantalon, bateador) {
+    const g = new THREE.Group();
+    const ropa = new THREE.MeshStandardMaterial({ color: bateador ? '#f4f4f4' : color, roughness: 0.6 });
+    const piel = new THREE.MeshStandardMaterial({ color: '#e8b98f', roughness: 0.7 });
+    const pant = new THREE.MeshStandardMaterial({ color: pantalon, roughness: 0.7 });
+    for (const l of [-1, 1]) g.add(caja(0.2, 0.9, 0.22, pant, { x: l * 0.14, y: 0.45 }));
+    g.add(caja(0.56, 0.7, 0.32, ropa, { y: 1.25 }));
+    const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), piel);
+    cabeza.position.y = 1.85;
+    cabeza.castShadow = true;
+    g.add(cabeza);
+    const casco = new THREE.Mesh(new THREE.SphereGeometry(0.235, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.9), new THREE.MeshPhysicalMaterial({ color, roughness: 0.2, clearcoat: 1 }));
+    casco.position.y = 1.88;
+    g.add(casco);
+    const visera = caja(0.28, 0.03, 0.2, casco.material, { y: 1.9, z: bateador ? -0.22 : 0.22, sombra: false });
+    g.add(visera);
+    const brazos = new THREE.Group();
+    brazos.position.set(0, 1.5, 0);
+    for (const l of [-1, 1]) brazos.add(caja(0.12, 0.5, 0.12, ropa, { x: l * 0.33, y: -0.2 }));
+    g.add(brazos);
+    let bate = null;
+    if (bateador) {
+      bate = new THREE.Group();
+      bate.position.set(0.15, 1.45, 0.1);
+      const madera = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.025, 0.95, 10), new THREE.MeshStandardMaterial({ color: '#c99a5a', roughness: 0.4 }));
+      madera.position.y = 0.45;
+      madera.castShadow = true;
+      bate.add(madera);
+      g.add(bate);
+    }
+    g.traverse((o) => o.isMesh && (o.castShadow = true));
+    this.escena.add(g);
+    return { g, brazos, bate };
+  }
+
   nuevoJugador() {
-    return { jonrones: 0, hits: 0, ultimo: null, swing: 0 };
+    return { jonrones: 0, hits: 0, swing: 0, m: null, px: 0 };
+  }
+
+  alEntrar(j) {
+    j.m = this.crearPersona(j.color, '#e9e3d6', true);
+  }
+
+  quitar(token) {
+    const j = this.jugadores.get(token);
+    if (j && j.m) this.escena.remove(j.m.g);
+    super.quitar(token);
   }
 
   preparar(opc) {
     this.dif = DIF[opc.dif] || DIF.normal;
     this.lanzamiento = null;
     this.proximo = 1.5;
+    for (const v of this.vuelos) this.escena.remove(v.m);
     this.vuelos = [];
     this.lanzador = 0;
-    for (const j of this.jugadores.values()) Object.assign(j, this.nuevoJugador(), { puntos: 0 });
+    for (const j of this.jugadores.values()) Object.assign(j, { jonrones: 0, hits: 0, swing: 0, puntos: 0 });
+  }
+
+  // Los bateadores se reparten en fila frente al plato.
+  xBateador(j) {
+    const lista = this.activos();
+    const i = Math.max(0, lista.indexOf(j));
+    const n = Math.max(1, lista.length);
+    const ancho = Math.min(7, 1.4 * (n - 1));
+    return n === 1 ? -0.9 : -ancho / 2 + (ancho * i) / (n - 1) - 0.4;
   }
 
   alMensaje(j, m) {
@@ -26,9 +207,10 @@ class JuegoBeisbol extends JuegoBase {
     l.bateo.add(j.token);
     const t = l.t - 0.08;
     const error = Math.abs(t - l.viaje);
+    const arriba = new THREE.Vector3(j.px, 2.6 + (Math.max(0, this.activos().indexOf(j)) % 3) * 0.6, 0);
     if (error > VENTANA) {
       this.avisar(j, 'malo');
-      this.texto(this.xBateador(j), this.h * 0.62, '¡STRIKE!', '#e84a3c', 0.9);
+      this.texto3D(arriba, '¡STRIKE!', '#e84a3c', 0.9);
       return;
     }
     const calidad = 1 - error / VENTANA;
@@ -39,27 +221,51 @@ class JuegoBeisbol extends JuegoBase {
     if (jonron) j.jonrones++;
     const pts = metros + (jonron ? 150 : 0);
     const temprano = t < l.viaje;
-    this.vuelos.push({ x0: this.xBateador(j), dir: (temprano ? -1 : 1) * azar(0.1, 0.6) * (1 - calidad * 0.5), metros, t: 0, color: j.color, jonron });
-    this.sumar(j, pts, this.xBateador(j), this.h * 0.55, 'bueno', { fuerte: jonron });
-    this.texto(this.xBateador(j), this.h * 0.47, jonron ? '¡JONRÓN!' : `${metros} m`, jonron ? '#f2a516' : '#fffaf0', 1.3, Math.round(this.h * (jonron ? 0.06 : 0.04)));
+    const dir = (temprano ? -1 : 1) * azar(0.1, 0.6) * (1 - calidad * 0.5);
+    const m3 = new THREE.Mesh(this.geoBola, this.matBola);
+    m3.castShadow = true;
+    this.escena.add(m3);
+    const estela = [];
+    for (let i = 0; i < 10; i++) {
+      const s = new THREE.Mesh(this.geoBola, new THREE.MeshBasicMaterial({ color: j.color, transparent: true, opacity: 0.5 - i * 0.045, depthWrite: false }));
+      s.scale.setScalar(0.9 - i * 0.06);
+      this.escena.add(s);
+      estela.push(s);
+    }
+    this.vuelos.push({ x0: j.px, dir, metros, t: 0, color: j.color, jonron, m: m3, estela, rastro: [], dur: 1.4 + metros / 120 });
+    this.sumar(j, pts, null, null, 'bueno', { fuerte: jonron });
+    this.texto3D(arriba, jonron ? '¡JONRÓN!' : `${metros} m`, jonron ? '#f2a516' : '#fffaf0', 1.3, Math.round(this.h * (jonron ? 0.06 : 0.04)));
+    this.chispas3d.emitir(new THREE.Vector3(j.px + 0.6, 1, -0.3), '#ffffff', 14, { vel: 3, vida: 0.3, tam: 0.05, grav: 2, brillo: 2 });
     this.sonido.tono(1400, 0.06, { tipo: 'square', vol: 0.12 });
     this.sonido.ruido(0.08, { tipo: 'highpass', frec: 2000, vol: 0.3 });
-    if (jonron) this.sonido.moneda(4);
+    if (jonron) {
+      this.sonido.moneda(4);
+      this.euforia = 1.8;
+    }
   }
 
   demo(k) {
     if (k === 40) for (const j of this.jugadores.values()) this.alMensaje(j, { t: 'golpe', fuerza: 0.9 });
   }
 
-  xBateador(j) {
-    const lista = this.activos();
-    const i = Math.max(0, lista.indexOf(j));
-    return this.w * ((i + 0.5) / Math.max(1, lista.length)) * 0.8 + this.w * 0.1;
-  }
-
   actualizar(dt) {
     this.actualizarComun(dt);
-    for (const j of this.jugadores.values()) j.swing = Math.max(0, j.swing - dt);
+    this.euforia = Math.max(0.3, this.euforia - dt * 0.4);
+    for (const p of this.publicos) p.animar(this.reloj, this.euforia);
+    for (const j of this.jugadores.values()) {
+      j.swing = Math.max(0, j.swing - dt);
+      if (!j.m) continue;
+      j.m.g.visible = j.activo;
+      const x = this.xBateador(j);
+      j.px += (x - j.px) * Math.min(1, dt * 5);
+      j.m.g.position.set(j.px, 0, 0.3);
+      j.m.g.rotation.y = -Math.PI / 2 + 0.25;
+      const s = j.swing > 0 ? 1 - j.swing / 0.35 : 0;
+      j.m.bate.rotation.set(0, 0, 0);
+      j.m.bate.rotation.z = j.swing > 0 ? 0.9 - s * 0.6 : 0.9;
+      j.m.bate.rotation.y = j.swing > 0 ? -s * 3.6 : 0;
+      j.m.brazos.rotation.y = j.swing > 0 ? -s * 2.2 : 0;
+    }
     if (this.jugando) {
       if (!this.lanzamiento) {
         this.proximo -= dt;
@@ -75,7 +281,7 @@ class JuegoBeisbol extends JuegoBase {
         if (l.t > l.viaje + 0.5) {
           for (const j of this.activos()) {
             if (!l.bateo.has(j.token)) {
-              this.texto(this.xBateador(j), this.h * 0.62, '¡STRIKE!', '#e84a3c', 0.9);
+              this.texto3D(new THREE.Vector3(j.px, 2.6, 0), '¡STRIKE!', '#e84a3c', 0.9);
               this.avisar(j, 'malo');
             }
           }
@@ -84,152 +290,68 @@ class JuegoBeisbol extends JuegoBase {
         }
       }
     }
-    for (const v of this.vuelos) v.t += dt;
-    this.vuelos = this.vuelos.filter((v) => v.t < 2.2);
+    // lanzador: se prepara y lanza
+    const l = this.lanzamiento;
+    const brazo = l ? Math.min(1, l.t * 5) : 0;
+    this.pitcher.brazos.rotation.x = l ? -2.6 + brazo * 3.4 : -0.3 - Math.sin(this.reloj * 2) * 0.1;
+    this.pitcher.g.position.y = 0.25;
+    // pelota lanzada
+    if (l) {
+      const k = limitar(l.t / l.viaje, 0, 1.5);
+      const fin = new THREE.Vector3(l.curva * 1.2, 0.95, 0.6);
+      const p = MANO.clone().lerp(fin, k);
+      p.x += l.curva * 1.5 * k * (1 - k) * 4 * 0.3;
+      p.y += Math.sin(Math.min(1, k) * Math.PI) * 0.35;
+      this.bola.position.copy(p);
+      this.bola.visible = k < 1.45 && k > 0.05;
+      this.bola.rotation.x += dt * 40;
+    } else this.bola.visible = false;
+    // bolas bateadas
+    for (const v of this.vuelos) {
+      v.t += dt;
+      const k = Math.min(1, v.t / v.dur);
+      const d = v.metros * ESCALA * k;
+      const ang = v.dir * 0.75;
+      const alto = (v.metros / 140) * 13;
+      const p = new THREE.Vector3(v.x0 + 0.4 + Math.sin(ang) * d, 1 + Math.sin(k * Math.PI) * alto * (k < 1 ? 1 : 0), -Math.cos(ang) * d);
+      if (k >= 1) p.y = Math.max(0.11, 0.11);
+      v.m.position.copy(p);
+      v.rastro.unshift(p.clone());
+      v.rastro.length = Math.min(v.rastro.length, 11);
+      v.estela.forEach((s, i) => {
+        const q = v.rastro[i + 1];
+        s.visible = !!q && k < 1;
+        if (q) s.position.copy(q);
+      });
+      if (k >= 1 && !v.cayo) {
+        v.cayo = true;
+        if (v.jonron) {
+          for (const c of ['#f2a516', '#ffffff', v.color]) this.chispas3d.emitir(p.clone().setY(6), c, 30, { vel: 9, vida: 1.4, tam: 0.35, grav: 6, arriba: 2, brillo: 2.5 });
+        } else this.chispas3d.emitir(p, '#c9a070', 14, { vel: 2, vida: 0.6, tam: 0.12, grav: 6, brillo: 1 });
+      }
+    }
+    const quedan = [];
+    for (const v of this.vuelos) {
+      if (v.t > v.dur + 0.8) {
+        this.escena.remove(v.m);
+        for (const s of v.estela) {
+          this.escena.remove(s);
+          s.material.dispose();
+        }
+      } else quedan.push(v);
+    }
+    this.vuelos = quedan;
   }
 
-  render() {
-    const c = this.empezarCuadro();
-    const { w, h } = this;
-    c.drawImage(
-      this.capa('estadio', (x) => {
-        const cielo = x.createLinearGradient(0, 0, 0, h * 0.4);
-        cielo.addColorStop(0, '#2c4f8a');
-        cielo.addColorStop(1, '#8fb9e8');
-        x.fillStyle = cielo;
-        x.fillRect(0, 0, w, h);
-        x.fillStyle = '#3a3550';
-        x.fillRect(0, h * 0.16, w, h * 0.2);
-        const colores = ['#e84a3c', '#f2a516', '#2f6fd6', '#fffaf0', '#2fa86a', '#e8579a'];
-        for (let i = 0; i < 420; i++) {
-          x.fillStyle = colores[i % colores.length];
-          x.globalAlpha = 0.75;
-          x.beginPath();
-          x.arc(Math.random() * w, h * 0.18 + Math.random() * h * 0.16, h * 0.007, 0, Math.PI * 2);
-          x.fill();
-        }
-        x.globalAlpha = 1;
-        x.fillStyle = '#2b8a4a';
-        x.fillRect(0, h * 0.35, w, h);
-        x.fillStyle = '#c98d52';
-        x.beginPath();
-        x.moveTo(w * 0.5, h * 0.4);
-        x.lineTo(w * 0.92, h * 0.72);
-        x.lineTo(w * 0.5, h * 1.02);
-        x.lineTo(w * 0.08, h * 0.72);
-        x.closePath();
-        x.fill();
-        x.fillStyle = '#35a35a';
-        x.beginPath();
-        x.moveTo(w * 0.5, h * 0.47);
-        x.lineTo(w * 0.8, h * 0.72);
-        x.lineTo(w * 0.5, h * 0.93);
-        x.lineTo(w * 0.2, h * 0.72);
-        x.closePath();
-        x.fill();
-        x.strokeStyle = '#ffffff';
-        x.lineWidth = 3;
-        x.beginPath();
-        x.moveTo(w * 0.5, h * 0.95);
-        x.lineTo(0, h * 0.55);
-        x.moveTo(w * 0.5, h * 0.95);
-        x.lineTo(w, h * 0.55);
-        x.stroke();
-        x.fillStyle = '#c98d52';
-        x.beginPath();
-        x.ellipse(w * 0.5, h * 0.55, w * 0.05, h * 0.025, 0, 0, Math.PI * 2);
-        x.fill();
-      }),
-      0,
-      0,
-      w,
-      h,
-    );
-    const px = w * 0.5;
-    const py = h * 0.5;
-    const s = h * 0.05;
-    c.lineWidth = 3;
-    c.strokeStyle = TINTA;
-    c.fillStyle = '#fffaf0';
-    c.beginPath();
-    c.roundRect(px - s * 0.35, py - s * 0.9, s * 0.7, s * 0.9, s * 0.2);
-    c.fill();
-    c.stroke();
-    c.fillStyle = '#ffd9b0';
-    c.beginPath();
-    c.arc(px, py - s * 1.15, s * 0.3, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    c.fillStyle = '#2f6fd6';
-    c.beginPath();
-    c.arc(px, py - s * 1.25, s * 0.3, Math.PI, 0);
-    c.fill();
-    c.stroke();
-    const brazo = this.lanzamiento ? Math.min(1, this.lanzamiento.t * 5) : 0;
-    c.beginPath();
-    c.moveTo(px + s * 0.3, py - s * 0.7);
-    c.lineTo(px + s * (0.6 - brazo * 0.9), py - s * (1.3 - brazo * 0.8));
-    c.stroke();
-    const l = this.lanzamiento;
-    if (l) {
-      const k = limitar(l.t / l.viaje, 0, 1.4);
-      const z = 1 - k;
-      const sc = 1 / (0.25 + Math.max(z, 0) * 3);
-      const bx = px + l.curva * w * 0.08 * k * k;
-      const by = py - s * 0.8 + (h * 0.82 - (py - s * 0.8)) * Math.pow(k, 1.6);
-      const r = h * 0.006 * sc;
-      c.fillStyle = 'rgba(0,0,0,0.25)';
-      c.beginPath();
-      c.ellipse(bx, by + r * 3, r, r * 0.35, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#ffffff';
-      c.beginPath();
-      c.arc(bx, by, r, 0, Math.PI * 2);
-      c.fill();
-      c.lineWidth = 2;
-      c.stroke();
-      c.strokeStyle = '#e84a3c';
-      c.beginPath();
-      c.arc(bx - r * 0.6, by, r * 0.6, -0.8, 0.8);
-      c.arc(bx + r * 0.6, by, r * 0.6, Math.PI - 0.8, Math.PI + 0.8);
-      c.stroke();
-    }
-    for (const v of this.vuelos) {
-      const k = v.t / 2;
-      const x = v.x0 + v.dir * w * 0.5 * k;
-      const y = h * 0.8 - Math.sin(k * Math.PI) * h * 0.65 * (v.metros / 140) - k * h * 0.35;
-      c.fillStyle = v.color;
-      c.strokeStyle = TINTA;
-      c.lineWidth = 2;
-      c.beginPath();
-      c.arc(x, y, h * 0.014 * (1 - k * 0.6), 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
-    }
+  dibujar2D(c) {
+    const { h } = this;
+    const fs = Math.max(11, Math.round(h * 0.022));
     for (const j of this.activos()) {
-      const x = this.xBateador(j);
-      const y = h * 0.88;
-      const giro = j.swing > 0 ? -2.6 + (j.swing / 0.35) * 2.6 : 0;
-      c.save();
-      c.translate(x, y);
-      c.rotate(-0.9 + giro * -0.6);
-      c.fillStyle = '#c98d52';
-      c.strokeStyle = TINTA;
-      c.lineWidth = 3;
-      c.beginPath();
-      c.roundRect(-h * 0.008, -h * 0.17, h * 0.016, h * 0.17, h * 0.008);
-      c.fill();
-      c.stroke();
-      c.restore();
-      c.fillStyle = j.color;
-      c.beginPath();
-      c.arc(x, y, h * 0.022, 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
-      pastilla(c, x, h - Math.max(11, h * 0.024) * 2.4, j.nombre, { tam: Math.max(11, Math.round(h * 0.022)), alinear: 'center', fondo: j.color, color: '#fffaf0' });
+      if (!j.m) continue;
+      const p = this.aPantalla(new THREE.Vector3(j.px, 0, 0.6));
+      pastilla(c, p.x, Math.min(h - fs * 1.6, p.y + fs), j.nombre, { tam: fs, alinear: 'center', fondo: j.color, color: '#fffaf0' });
     }
-    this.dibujarComun(c);
-    this.marcador(c, ['BÉISBOL']);
+    this.marcador(c, ['⚾ JONRÓN']);
   }
 
   detalle(j) {

@@ -1,8 +1,10 @@
-import { JuegoBase, limitar, azar, TINTA, rotulo } from '../../comun/base.js?v=3';
-import { mezclar } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=3';
+import { rotulo } from '../../comun/dibujo.js?v=3';
 
 const R = 0.27;
 const PREMIOS = [300, 220, 160, 120, 100, 80, 60, 50];
+const ALTO_MURO = 0.45;
+const GROSOR = 0.14;
 
 function generar(cols, filas) {
   const celdas = Array.from({ length: cols * filas }, () => ({ n: true, s: true, e: true, o: true, v: false }));
@@ -37,16 +39,84 @@ function generar(cols, filas) {
   return celdas;
 }
 
-class JuegoLaberinto extends JuegoBase {
+
+function texturaMadera(claro) {
+  return texturaCanvas(512, 512, (c, w, h) => {
+    c.fillStyle = claro ? '#e2be86' : '#6a4228';
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      c.strokeStyle = claro ? `rgba(150,100,50,${azar(0.08, 0.25)})` : `rgba(30,15,5,${azar(0.1, 0.3)})`;
+      c.lineWidth = azar(1, 4);
+      c.beginPath();
+      const y = Math.random() * h;
+      c.moveTo(0, y);
+      c.bezierCurveTo(w * 0.3, y + azar(-12, 12), w * 0.7, y + azar(-12, 12), w, y + azar(-6, 6));
+      c.stroke();
+    }
+  }, { repetir: claro ? [3, 2] : [6, 6] });
+}
+
+class JuegoLaberinto extends Juego3D {
+  constructor(canvas, audio) {
+    super(canvas, audio, { fov: 45 });
+    this.ronda = 0;
+    this.monedas = [];
+    this.armarEscena();
+  }
+
+  armarEscena() {
+    const e = this.escena;
+    e.background = new THREE.Color('#2a1c14');
+    e.environment = entorno();
+    e.environmentIntensity = 0.6;
+    e.add(new THREE.HemisphereLight('#fff1dc', '#3a2618', 1));
+    const sol = new THREE.DirectionalLight('#fff4e0', 2.2);
+    sol.position.set(-6, 18, 8);
+    sol.castShadow = true;
+    sol.shadow.mapSize.set(2048, 2048);
+    Object.assign(sol.shadow.camera, { left: -14, right: 14, top: 10, bottom: -10, near: 1, far: 50 });
+    e.add(sol);
+    const mesa = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), new THREE.MeshStandardMaterial({ map: texturaMadera(false), roughness: 0.7 }));
+    mesa.rotation.x = -Math.PI / 2;
+    mesa.position.y = -0.6;
+    mesa.receiveShadow = true;
+    e.add(mesa);
+    this.bandeja = new THREE.Group();
+    e.add(this.bandeja);
+    this.texPiso = texturaMadera(true);
+    this.matMuro = new THREE.MeshStandardMaterial({ color: '#8a5530', roughness: 0.55 });
+    this.matMoneda = new THREE.MeshStandardMaterial({ color: '#ffcc33', metalness: 0.9, roughness: 0.25, emissive: '#6a4a00', emissiveIntensity: 0.4 });
+    this.geoMoneda = new THREE.CylinderGeometry(0.2, 0.2, 0.05, 20).rotateX(Math.PI / 2);
+    this.geoBola = new THREE.SphereGeometry(R, 28, 20);
+  }
+
   nuevoJugador() {
-    return { bx: 0.5, by: 0.5, vx: 0, vy: 0, llego: false, llegadas: 0, monedas: 0 };
+    return { bx: 0.5, by: 0.5, vx: 0, vy: 0, llego: false, llegadas: 0, monedas: 0, bola: null };
+  }
+
+  alEntrar(j) {
+    if (this.celdas) Object.assign(j, { bx: 0.5, by: 0.5 });
+    j.bola = new THREE.Mesh(this.geoBola, new THREE.MeshPhysicalMaterial({ color: j.color, metalness: 0.3, roughness: 0.15, clearcoat: 1 }));
+    j.bola.castShadow = true;
+    this.bandeja.add(j.bola);
+  }
+
+  quitar(token) {
+    const j = this.jugadores.get(token);
+    if (j && j.bola) this.bandeja.remove(j.bola);
+    super.quitar(token);
   }
 
   preparar(opc) {
     this.vel = { facil: 9, normal: 12, dificil: 15 }[opc.dif] || 12;
     this.ronda = 0;
-    for (const j of this.jugadores.values()) Object.assign(j, this.nuevoJugador(), { puntos: 0 });
+    for (const j of this.jugadores.values()) Object.assign(j, { bx: 0.5, by: 0.5, vx: 0, vy: 0, llego: false, llegadas: 0, monedas: 0, puntos: 0 });
     this.nuevo();
+  }
+
+  // Coordenadas de celda → mundo (centro de la bandeja en el origen).
+  mundo(x, y, alto = 0) {
+    return new THREE.Vector3(x - this.cols / 2, alto, y - this.filas / 2);
   }
 
   nuevo() {
@@ -56,18 +126,101 @@ class JuegoLaberinto extends JuegoBase {
     this.celdas = generar(this.cols, this.filas);
     this.llegados = 0;
     this.cambio = 0;
+    for (const m of this.monedas) this.bandeja.remove(m.m);
     this.monedas = [];
-    for (let k = 0; k < this.cols; k++) this.monedas.push({ x: ((Math.random() * this.cols) | 0) + 0.5, y: ((Math.random() * this.filas) | 0) + 0.5 });
+    for (let k = 0; k < this.cols; k++) {
+      const m = { x: ((Math.random() * this.cols) | 0) + 0.5, y: ((Math.random() * this.filas) | 0) + 0.5 };
+      m.m = new THREE.Mesh(this.geoMoneda, this.matMoneda);
+      m.m.position.copy(this.mundo(m.x, m.y, 0.3));
+      m.m.castShadow = true;
+      this.bandeja.add(m.m);
+      this.monedas.push(m);
+    }
     let k = 0;
     for (const j of this.jugadores.values()) {
       Object.assign(j, { bx: 0.5 + (k % 2) * 0.1, by: 0.5 + ((k >> 1) % 2) * 0.1, vx: 0, vy: 0, llego: false });
       k++;
     }
-    this.capas.clear();
+    this.armarTablero();
   }
 
-  alEntrar(j) {
-    if (this.celdas) Object.assign(j, { bx: 0.5, by: 0.5 });
+  armarTablero() {
+    if (this.tablero) {
+      this.bandeja.remove(this.tablero);
+      this.tablero.traverse((o) => o.isMesh && o.geometry.dispose());
+    }
+    const t = new THREE.Group();
+    const { cols, filas } = this;
+    const piso = new THREE.Mesh(new THREE.BoxGeometry(cols + 0.6, 0.2, filas + 0.6), [this.matMuro, this.matMuro, new THREE.MeshStandardMaterial({ map: this.texPiso, roughness: 0.8 }), this.matMuro, this.matMuro, this.matMuro]);
+    piso.position.y = -0.1;
+    piso.receiveShadow = true;
+    t.add(piso);
+    // muros: un InstancedMesh con todos los tramos
+    const tramos = [];
+    for (let fy = 0; fy < filas; fy++) {
+      for (let fx = 0; fx < cols; fx++) {
+        const c = this.celdas[fy * cols + fx];
+        if (c.n) tramos.push([fx + 0.5, fy, 1 + GROSOR, GROSOR]);
+        if (c.o) tramos.push([fx, fy + 0.5, GROSOR, 1 + GROSOR]);
+        if (fy === filas - 1 && c.s) tramos.push([fx + 0.5, fy + 1, 1 + GROSOR, GROSOR]);
+        if (fx === cols - 1 && c.e) tramos.push([fx + 1, fy + 0.5, GROSOR, 1 + GROSOR]);
+      }
+    }
+    const muros = new THREE.InstancedMesh(new THREE.BoxGeometry(1, ALTO_MURO, 1), this.matMuro, tramos.length);
+    const m = new THREE.Matrix4();
+    tramos.forEach(([x, y, w, d], i) => {
+      const p = this.mundo(x, y, ALTO_MURO / 2);
+      m.makeScale(w, 1, d).setPosition(p);
+      muros.setMatrixAt(i, m);
+    });
+    muros.castShadow = muros.receiveShadow = true;
+    t.add(muros);
+    // marco
+    const marco = new THREE.MeshStandardMaterial({ color: '#4a2c18', roughness: 0.5 });
+    for (const l of [-1, 1]) {
+      t.add(caja(cols + 1.2, 0.7, 0.3, marco, { y: 0.1, z: l * (filas / 2 + 0.45) }));
+      t.add(caja(0.3, 0.7, filas + 1.2, marco, { x: l * (cols / 2 + 0.45), y: 0.1 }));
+    }
+    // salida: hoyo y bandera
+    const meta = this.mundo(cols - 0.5, filas - 0.5, 0.01);
+    const hoyo = new THREE.Mesh(new THREE.CircleGeometry(0.36, 24), new THREE.MeshBasicMaterial({ color: '#120a06' }));
+    hoyo.rotation.x = -Math.PI / 2;
+    hoyo.position.copy(meta);
+    t.add(hoyo);
+    const anillo = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.44, 24), new THREE.MeshBasicMaterial({ color: '#f2c22e' }));
+    anillo.rotation.x = -Math.PI / 2;
+    anillo.position.copy(meta).setY(0.012);
+    t.add(anillo);
+    const asta = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.3), new THREE.MeshStandardMaterial({ color: '#ddd', metalness: 0.8, roughness: 0.3 }));
+    asta.position.copy(meta).add(new THREE.Vector3(0.2, 0.65, 0));
+    asta.castShadow = true;
+    t.add(asta);
+    this.bandera = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32, 8, 1), new THREE.MeshStandardMaterial({ color: '#e84a3c', side: THREE.DoubleSide }));
+    this.bandera.position.copy(meta).add(new THREE.Vector3(0.45, 1.15, 0));
+    this.bandera.castShadow = true;
+    this.banderaBase = this.bandera.geometry.attributes.position.array.slice();
+    t.add(this.bandera);
+    const brillo = halo('#ffd84a', 1.6, 0.5);
+    brillo.position.copy(meta).setY(0.3);
+    t.add(brillo);
+    this.bandeja.add(t);
+    this.tablero = t;
+    this.encuadrar();
+  }
+
+  encuadrar() {
+    if (!this.cols) return;
+    const v = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2));
+    const hz = v * Math.max(0.4, this.camara.aspect);
+    const dist = Math.max((this.cols / 2 + 1) / hz, (this.filas / 2 + 1.6) / v) * 1.02;
+    const a = 0.32;
+    this.camara.position.set(0, dist * Math.cos(a), dist * Math.sin(a));
+    this.camara.lookAt(0, 0, 0.4);
+  }
+
+  ajustar(w, h) {
+    super.ajustar(w, h);
+    this.encuadrar();
   }
 
   celda(x, y) {
@@ -84,8 +237,12 @@ class JuegoLaberinto extends JuegoBase {
   actualizar(dt) {
     this.actualizarComun(dt);
     if (!this.celdas) return;
-    this.medidas();
-    for (const j of this.activos()) {
+    let ix = 0;
+    let iy = 0;
+    const activos = this.activos();
+    for (const j of activos) {
+      ix += j.x || 0;
+      iy += j.y || 0;
       if (j.llego) continue;
       if (this.jugando) {
         j.vx += j.x * this.vel * dt;
@@ -104,13 +261,15 @@ class JuegoLaberinto extends JuegoBase {
       for (let p = 0; p < pasos; p++) {
         j.bx += (j.vx * dt) / pasos;
         let c = this.celda(j.bx, j.by);
-        let cx = Math.floor(j.bx);
+        const cx = Math.floor(j.bx);
         if (c.e && j.bx > cx + 1 - R) {
           j.bx = cx + 1 - R;
+          this.golpe(j, j.vx);
           j.vx = -j.vx * 0.3;
         }
         if (c.o && j.bx < cx + R) {
           j.bx = cx + R;
+          this.golpe(j, j.vx);
           j.vx = -j.vx * 0.3;
         }
         j.by += (j.vy * dt) / pasos;
@@ -118,22 +277,25 @@ class JuegoLaberinto extends JuegoBase {
         const cy = Math.floor(j.by);
         if (c.s && j.by > cy + 1 - R) {
           j.by = cy + 1 - R;
+          this.golpe(j, j.vy);
           j.vy = -j.vy * 0.3;
         }
         if (c.n && j.by < cy + R) {
           j.by = cy + R;
+          this.golpe(j, j.vy);
           j.vy = -j.vy * 0.3;
         }
         j.bx = limitar(j.bx, R, this.cols - R);
         j.by = limitar(j.by, R, this.filas - R);
       }
-      const pt = this.pantalla(j.bx, j.by);
       this.monedas = this.monedas.filter((m) => {
         if (Math.hypot(m.x - j.bx, m.y - j.by) < 0.5) {
           j.monedas++;
-          const q = this.pantalla(m.x, m.y);
-          this.sumar(j, 25, q.x, q.y);
+          this.sumar(j, 25);
+          this.texto3D(this.mundo(m.x, m.y, 0.8), '+25', j.color, 0.7);
+          this.chispas3d.emitir(this.mundo(m.x, m.y, 0.3), '#ffd84a', 12, { vel: 2, vida: 0.4, tam: 0.05, grav: 4, brillo: 2 });
           this.sonido.moneda(j.monedas);
+          this.bandeja.remove(m.m);
           return false;
         }
         return true;
@@ -142,8 +304,10 @@ class JuegoLaberinto extends JuegoBase {
         j.llego = true;
         j.llegadas++;
         const pts = PREMIOS[this.llegados++] || 40;
-        this.sumar(j, pts, pt.x, pt.y - this.u, 'bueno', { fuerte: true });
-        this.texto(pt.x, pt.y - this.u * 2, this.llegados === 1 ? '¡PRIMERO!' : `#${this.llegados}`, '#f2a516', 1.2);
+        this.sumar(j, pts, null, null, 'bueno', { fuerte: true });
+        const p = this.mundo(j.bx, j.by, 1.4);
+        this.texto3D(p, this.llegados === 1 ? `¡PRIMERO! +${pts}` : `#${this.llegados} +${pts}`, '#f2a516', 1.4, Math.round(this.h * 0.045));
+        this.chispas3d.emitir(p, j.color, 30, { vel: 3, vida: 0.9, tam: 0.07, grav: 5, arriba: 1.5, brillo: 2 });
         this.sonido.moneda(0);
         this.sonido.moneda(4);
         if (this.llegados === 1) this.cambio = 12;
@@ -151,132 +315,55 @@ class JuegoLaberinto extends JuegoBase {
     }
     if (this.cambio > 0) {
       this.cambio -= dt;
-      if (this.cambio <= 0 || this.activos().every((j) => j.llego)) {
+      if (this.cambio <= 0 || activos.every((j) => j.llego)) {
         this.cambio = 0;
         this.nuevo();
       }
     }
-  }
-
-  medidas() {
-    const margen = this.h * 0.12;
-    this.u = Math.min((this.w - margen) / this.cols, (this.h - margen * 1.3) / this.filas);
-    this.ox = (this.w - this.u * this.cols) / 2;
-    this.oy = margen * 0.85 + (this.h - margen * 1.1 - this.u * this.filas) / 2;
-  }
-
-  pantalla(x, y) {
-    return { x: this.ox + x * this.u, y: this.oy + y * this.u };
-  }
-
-  render() {
-    const c = this.empezarCuadro();
-    if (!this.celdas) return;
-    this.medidas();
-    const u = this.u;
-    c.drawImage(
-      this.capa('tablero' + this.ronda, (x) => {
-        x.fillStyle = '#5a3a24';
-        x.fillRect(0, 0, this.w, this.h);
-        x.fillStyle = 'rgba(0,0,0,0.12)';
-        for (let i = 0; i < this.h; i += 14) x.fillRect(0, i, this.w, 2);
-        x.fillStyle = TINTA;
-        x.fillRect(this.ox - u * 0.25 + 6, this.oy - u * 0.25 + 6, u * (this.cols + 0.5), u * (this.filas + 0.5));
-        x.fillStyle = '#e9c891';
-        x.strokeStyle = TINTA;
-        x.lineWidth = 3;
-        x.fillRect(this.ox - u * 0.25, this.oy - u * 0.25, u * (this.cols + 0.5), u * (this.filas + 0.5));
-        x.strokeRect(this.ox - u * 0.25, this.oy - u * 0.25, u * (this.cols + 0.5), u * (this.filas + 0.5));
-        x.fillStyle = TINTA;
-        const meta = this.pantalla(this.cols - 0.5, this.filas - 0.5);
-        x.beginPath();
-        x.arc(meta.x, meta.y, u * 0.36, 0, Math.PI * 2);
-        x.fill();
-        x.fillStyle = '#e84a3c';
-        x.beginPath();
-        x.moveTo(meta.x + u * 0.05, meta.y - u * 0.9);
-        x.lineTo(meta.x + u * 0.45, meta.y - u * 0.75);
-        x.lineTo(meta.x + u * 0.05, meta.y - u * 0.6);
-        x.fill();
-        x.strokeStyle = TINTA;
-        x.lineWidth = 2;
-        x.beginPath();
-        x.moveTo(meta.x + u * 0.05, meta.y);
-        x.lineTo(meta.x + u * 0.05, meta.y - u * 0.9);
-        x.stroke();
-        const grosor = Math.max(4, u * 0.16);
-        x.lineCap = 'round';
-        for (const [color, ancho, dx] of [['rgba(0,0,0,0.35)', grosor, 3], ['#7a4a26', grosor, 0], ['#a8693a', grosor * 0.35, -grosor * 0.15]]) {
-          x.strokeStyle = color;
-          x.lineWidth = ancho;
-          x.beginPath();
-          for (let fy = 0; fy < this.filas; fy++) {
-            for (let fx = 0; fx < this.cols; fx++) {
-              const cel = this.celdas[fy * this.cols + fx];
-              const a = this.pantalla(fx, fy);
-              if (cel.n) {
-                x.moveTo(a.x + dx, a.y + dx);
-                x.lineTo(a.x + u + dx, a.y + dx);
-              }
-              if (cel.o) {
-                x.moveTo(a.x + dx, a.y + dx);
-                x.lineTo(a.x + dx, a.y + u + dx);
-              }
-              if (fy === this.filas - 1 && cel.s) {
-                x.moveTo(a.x + dx, a.y + u + dx);
-                x.lineTo(a.x + u + dx, a.y + u + dx);
-              }
-              if (fx === this.cols - 1 && cel.e) {
-                x.moveTo(a.x + u + dx, a.y + dx);
-                x.lineTo(a.x + u + dx, a.y + u + dx);
-              }
-            }
-          }
-          x.stroke();
-        }
-      }),
-      0,
-      0,
-      this.w,
-      this.h,
-    );
-    for (const m of this.monedas) {
-      const p = this.pantalla(m.x, m.y);
-      const ancho = Math.abs(Math.sin(this.reloj * 3 + m.x)) * u * 0.18 + u * 0.04;
-      c.fillStyle = '#f2a516';
-      c.strokeStyle = TINTA;
-      c.lineWidth = 2;
-      c.beginPath();
-      c.ellipse(p.x, p.y, ancho, u * 0.2, 0, 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
+    // la bandeja se inclina un poco según el promedio de los celulares
+    const n = Math.max(1, activos.length);
+    const k = 1 - Math.exp(-dt * 4);
+    this.bandeja.rotation.z += (-(ix / n) * 0.06 - this.bandeja.rotation.z) * k;
+    this.bandeja.rotation.x += (-(iy / n) * 0.06 - this.bandeja.rotation.x) * k;
+    for (const j of this.jugadores.values()) {
+      if (!j.bola) continue;
+      j.bola.visible = j.activo && !j.llego;
+      j.bola.position.copy(this.mundo(j.bx, j.by, R));
+      j.bola.rotation.x += (j.vy * dt) / R;
+      j.bola.rotation.z -= (j.vx * dt) / R;
     }
+    for (const m of this.monedas) m.m.rotation.y = this.reloj * 3 + m.x;
+    if (this.bandera) {
+      const pos = this.bandera.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = this.banderaBase[i * 3];
+        pos.setZ(i, Math.sin(this.reloj * 6 + x * 8) * 0.06 * (x + 0.25));
+      }
+      pos.needsUpdate = true;
+    }
+  }
+
+  golpe(j, v) {
+    if (Math.abs(v) > 2.5) this.sonido.tono(180 + Math.abs(v) * 20, 0.04, { tipo: 'triangle', vol: Math.min(0.12, Math.abs(v) * 0.015) });
+  }
+
+  dibujar2D(c) {
+    const fs = Math.max(10, Math.round(this.h * 0.018));
     for (const j of this.activos()) {
-      if (j.llego) continue;
-      const p = this.pantalla(j.bx, j.by);
-      const r = u * R;
-      c.fillStyle = 'rgba(0,0,0,0.3)';
-      c.beginPath();
-      c.arc(p.x + r * 0.25, p.y + r * 0.3, r, 0, Math.PI * 2);
-      c.fill();
-      const g = c.createRadialGradient(p.x - r * 0.35, p.y - r * 0.4, r * 0.1, p.x, p.y, r);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.35, mezclar(j.color, '#ffffff', 0.3));
-      g.addColorStop(1, mezclar(j.color, '#000000', 0.3));
-      c.fillStyle = g;
-      c.strokeStyle = TINTA;
-      c.lineWidth = 2.5;
-      c.beginPath();
-      c.arc(p.x, p.y, r, 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
+      if (j.llego || !j.bola) continue;
+      const p = this.aPantalla(j.bola.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.5, 0)));
+      rotulo(c, j.nombre, p.x, p.y, { tam: fs, color: j.color });
     }
-    this.dibujarComun(c);
-    this.marcador(c, [`LABERINTO ${this.ronda}`, this.cambio > 0 ? `CIERRA EN ${Math.ceil(this.cambio)}` : null]);
+    this.marcador(c, [`🧩 LABERINTO ${this.ronda}`, this.cambio > 0 ? `CIERRA EN ${Math.ceil(this.cambio)}` : null]);
   }
 
   detalle(j) {
     return `${j.llegadas} salidas · ${j.monedas} monedas`;
+  }
+
+  destruir() {
+    for (const g of [this.geoMoneda, this.geoBola]) g.dispose();
+    super.destruir();
   }
 }
 
