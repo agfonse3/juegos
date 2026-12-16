@@ -12,6 +12,7 @@ const RG = 0.36; // radio del cristal
 const FOV = 70;
 const ANILLOS = 18;
 const SEP_ANILLO = 3.2;
+const LARGO_HOJA = 0.26; // largo de la hoja en fracción de la altura de pantalla
 
 const CANCION_POR_DIF = { facil: 'pulso', normal: 'ciudad', dificil: 'turbo' };
 
@@ -187,7 +188,12 @@ class NivelCorte extends Juego3D {
     this.viaje = dif.viaje;
     for (const a of this.activos) this.escena.remove(a.malla);
     for (const m of this.mitades) this.quitarMitad(m);
-    this.notas = generarMapa(cancion, dif, Math.max(1, this.jugadores.size));
+    // con más jugadores salen más cristales, porque cada quien corta solo los de su color
+    const n = Math.max(1, [...this.jugadores.values()].filter((j) => j.activo).length);
+    const difMapa = { ...dif, densidad: Math.min(1, dif.densidad * (1 + 0.12 * (n - 1))), hueco: dif.hueco * Math.max(0.6, 1 - 0.1 * (n - 1)) };
+    this.notas = generarMapa(cancion, difMapa, n);
+    this.turno = 0;
+    this.ultimaT = -1;
     this.idx = 0;
     this.activos = [];
     this.mitades = [];
@@ -251,7 +257,12 @@ class NivelCorte extends Juego3D {
       while (this.idx < this.notas.length && this.notas[this.idx].t - this.t <= this.viaje) {
         const n = this.notas[this.idx++];
         const a = { ...n, z: 1, rot: new THREE.Euler(azar(0, 6), azar(0, 6), azar(0, 6)), giro: new THREE.Vector3(azar(-2, 2), azar(-2, 2), azar(-1, 1)), hecho: false, fallada: false };
-        a.color = n.tipo === 'oro' ? '#ffd84a' : n.tipo === 'mina' ? '#ff2050' : n.x < 0 ? c1 : c2;
+        a.dueno = null;
+        if (n.tipo === 'gema') {
+          const dueno = this.siguienteDueno(n);
+          a.dueno = dueno ? dueno.token : null;
+          a.color = dueno ? dueno.color : n.x < 0 ? c1 : c2;
+        } else a.color = n.tipo === 'oro' ? '#ffd84a' : '#ff2050';
         a.malla = this.crearMalla(a);
         this.activos.push(a);
       }
@@ -269,25 +280,30 @@ class NivelCorte extends Juego3D {
 
     const lista = this.activos ? this.activos : [];
     const espadas = [...this.jugadores.values()].filter((j) => j.activo);
-    const n = espadas.length;
-    const sep = Math.min(0.22, 0.8 / Math.max(1, n));
     const k = 1 - Math.exp(-dt * 30);
-    espadas.forEach((e, i) => {
+    const largo = this.h * LARGO_HOJA;
+    espadas.forEach((e) => {
       e.sx += (e.x - e.sx) * k;
       e.sy += (e.y - e.sy) * k;
-      const base = { x: this.w * (0.5 + (i - (n - 1) / 2) * sep), y: this.h * 1.15 };
       const punta = { x: this.w / 2 + e.sx * this.w * 0.42, y: this.h / 2 - e.sy * this.h * 0.42 };
+      const prev = e.previa || punta;
+      // la hoja se inclina hacia los lados según dónde apuntas y se arrastra al moverla, como una espada de verdad
+      const vx = (punta.x - prev.x) / Math.max(dt, 1 / 240) / this.h;
+      const vy = (punta.y - prev.y) / Math.max(dt, 1 / 240) / this.h;
+      const meta = limitar(e.sx * 0.55 - vx * 0.18, -1.25, 1.25);
+      e.incl = (e.incl || 0) + (meta - (e.incl || 0)) * (1 - Math.exp(-dt * 14));
+      const mango = { x: punta.x - Math.sin(e.incl) * largo, y: punta.y + Math.cos(e.incl) * largo };
       const P3 = this.enPlano(punta.x, punta.y, PLANO);
-      const M3 = this.enPlano(base.x, base.y, 1.6);
-      const E3 = M3.clone().lerp(P3, 0.35);
-      const empu = this.aPantalla(E3);
+      const M3 = this.enPlano(mango.x, mango.y, PLANO - 0.5);
+      const empu = this.aPantalla(M3.clone().lerp(P3, 0.25));
       e.punta = punta;
       e.empu = empu;
+      e.mango = mango;
       if (!e.previa) {
         e.previa = punta;
         e.empuPrev = empu;
       }
-      const v = Math.hypot(punta.x - e.previa.x, punta.y - e.previa.y) / Math.max(dt, 1 / 240) / this.h;
+      const v = Math.hypot(vx, vy);
       e.vel = Math.max(v, e.vel - dt * 7);
       this.moverHoja(e, M3, P3, dt);
     });
@@ -304,7 +320,7 @@ class NivelCorte extends Juego3D {
             this.explotar(a, e);
             break;
           }
-        } else if (e.vel > VEL_CORTE && this.toca(e, p, r, true)) {
+        } else if (e.vel > VEL_CORTE && this.puedeCortar(e, a) && this.toca(e, p, r, true)) {
           this.cortar(a, e, p);
           break;
         }
@@ -396,6 +412,24 @@ class NivelCorte extends Juego3D {
     if (distSeg(p.x, p.y, e.empu.x, e.empu.y, e.punta.x, e.punta.y) < r * 0.8) return true;
     if (barrido && (enTriangulo(p, e.empuPrev, e.previa, e.punta) || enTriangulo(p, e.empuPrev, e.punta, e.empu))) return true;
     return false;
+  }
+
+  // Reparte los cristales normales entre los jugadores conectados, por turnos;
+  // dos cristales que llegan al mismo tiempo van a jugadores distintos.
+  siguienteDueno(n) {
+    const lista = [...this.jugadores.values()].filter((j) => j.activo);
+    if (!lista.length) return null;
+    if (this.ultimaT === n.t) this.turno++;
+    else this.turno = (this.turno || 0) + 1;
+    this.ultimaT = n.t;
+    return lista[this.turno % lista.length];
+  }
+
+  // Solo el dueño corta sus cristales; el dorado es de todos. Si el dueño se fue, cualquiera puede.
+  puedeCortar(e, a) {
+    if (a.tipo !== 'gema' || !a.dueno || a.dueno === e.token) return true;
+    const d = this.jugadores.get(a.dueno);
+    return !d || !d.activo;
   }
 
   cortar(a, e, p) {
@@ -497,13 +531,17 @@ class NivelCorte extends Juego3D {
   fallar(a, espadas) {
     const p = this.aPantalla(new THREE.Vector3(a.x * 2.1, a.y * 1.5, -PLANO));
     let cercana = null;
-    let mejor = Infinity;
-    for (const e of espadas) {
-      if (!e.punta) continue;
-      const d = Math.hypot(e.punta.x - p.x, e.punta.y - p.y);
-      if (d < mejor) {
-        mejor = d;
-        cercana = e;
+    const dueno = a.dueno && this.jugadores.get(a.dueno);
+    if (dueno && dueno.activo) cercana = dueno;
+    else if (a.tipo === 'gema') {
+      let mejor = Infinity;
+      for (const e of espadas) {
+        if (!e.punta) continue;
+        const d = Math.hypot(e.punta.x - p.x, e.punta.y - p.y);
+        if (d < mejor) {
+          mejor = d;
+          cercana = e;
+        }
       }
     }
     this.texto(p.x, p.y, 'FALLO', '#9a9ab8', 0.6, Math.round(this.r0 * 0.4));
@@ -523,15 +561,14 @@ class NivelCorte extends Juego3D {
       c.globalAlpha = 1;
     }
     const espadas = [...this.jugadores.values()].filter((j) => j.activo);
-    const n = espadas.length;
-    const sep = Math.min(0.22, 0.8 / Math.max(1, n));
-    const fs = Math.max(12, Math.round(h * 0.024));
-    espadas.forEach((e, i) => {
-      const x = w * (0.5 + (i - (n - 1) / 2) * sep);
+    const fs = Math.max(12, Math.round(h * 0.022));
+    for (const e of espadas) {
+      if (!e.mango) continue;
+      const x = limitar(e.mango.x, fs * 3, w - fs * 3);
+      const y = Math.min(h - fs * 1.6, e.mango.y + fs * 1.6);
       const fuera = performance.now() - e.visto > 3000;
-      rotulo(c, e.nombre, x, h - fs * 1.9, { tam: fs, color: e.color, alfa: fuera ? 0.4 : 1 });
-      if (e.combo > 1) rotulo(c, `x${Math.min(5, 1 + Math.floor(e.combo / 8))} · ${e.combo}`, x, h - fs * 0.6, { tam: Math.round(fs * 0.8), color: '#ffffff' });
-    });
+      rotulo(c, e.combo > 1 ? `${e.nombre} x${Math.min(5, 1 + Math.floor(e.combo / 8))} · ${e.combo}` : e.nombre, x, y, { tam: fs, color: e.color, alfa: fuera ? 0.4 : 1 });
+    }
     if (this.cancion) hud(c, w, h, [`♪ ${this.cancion.nombre}`], [this.restante != null ? `⏱ ${reloj(this.restante)}` : null]);
   }
 

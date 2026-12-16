@@ -67,7 +67,7 @@ export function generarMapa(cancion, dif, espadas = 1) {
       }
       const oro = rnd() < 0.06;
       notas.push({ t, x: CARRILES[carril], y: FILAS[fila], tipo: oro ? 'oro' : 'gema' });
-      if (!oro && intensidad > 0.8 && rnd() < dobles) {
+      if (!oro && (intensidad > 0.8 || (espadas > 1 && intensidad > 0.45)) && rnd() < dobles) {
         const otro = carril < 2 ? carril + 2 : carril - 2;
         notas.push({ t, x: CARRILES[otro], y: FILAS[(rnd() * 3) | 0], tipo: 'gema' });
       }

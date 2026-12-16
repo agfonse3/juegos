@@ -52,7 +52,7 @@ Todos los juegos están hechos en 3D con [Three.js](https://threejs.org/) (la mi
 
 - **Bolos:** física real con [cannon-es](https://github.com/pmndrs/cannon-es): la bola rueda, los pinos chocan entre sí y caen al foso. Cada jugador tiene su carril y una sola cámara encuadra todos los carriles ocupados.
 - **Noche de Zombis:** cementerio con niebla, luna y faroles. Los zombis salen de la tierra, caminan animados y se detecta el disparo con un rayo desde la mira.
-- **Corte Neón:** túnel de neón que late con la música, cristales que se parten en dos mitades al cortarlos, espadas de luz con estela y láseres en los drops.
+- **Corte Neón:** túnel de neón que late con la música, cristales que se parten en dos mitades al cortarlos, espadas de luz con estela y láseres en los drops. Cada cristal sale del color de un jugador y solo esa persona puede cortarlo; los dorados son de todos. Con más jugadores salen más cristales.
 - **Autopista:** carretera al atardecer con tráfico, camiones, conos que salen volando, monedas y una estrella que te hace invencible.
 - **Tiro al Pato:** laguna con juncos, árboles y nubes; los patos salen del agua aleteando y caen con salpicadura. Cuando un pato se escapa, un perro dálmata con pañuelo rojo se asoma entre los matorrales y se burla.
 - **Tenis Robot:** estadio con público animado, red y un robot rival. Un aro de tu color se encoge en el piso para marcar el momento del raquetazo.
