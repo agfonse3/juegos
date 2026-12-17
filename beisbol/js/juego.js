@@ -195,31 +195,42 @@ class JuegoBeisbol extends Juego3D {
     this.vuelos = [];
     this.lanzador = 0;
     for (const j of this.jugadores.values()) Object.assign(j, { jonrones: 0, hits: 0, swing: 0, puntos: 0 });
+    this.turno = 0;
+    this.avisado = null;
   }
 
-  // Los bateadores se reparten en fila frente al plato.
-  xBateador(j) {
+  // Bateador al que le toca: se van turnando, un lanzamiento cada uno.
+  bateador() {
     const lista = this.activos();
-    const i = Math.max(0, lista.indexOf(j));
-    const n = Math.max(1, lista.length);
-    const ancho = Math.min(10, 2.1 * (n - 1));
-    return n === 1 ? -0.9 : -ancho / 2 + (ancho * i) / (n - 1) - 0.5;
+    return lista.length ? lista[(this.turno || 0) % lista.length] : null;
+  }
+
+  // El que batea está junto al plato; los demás esperan en fila a un lado.
+  lugar(j) {
+    const b = this.bateador();
+    if (j === b) return { x: -0.9, z: Z_BATEADOR, espera: false };
+    const fila = this.activos().filter((x) => x !== b);
+    const k = Math.max(0, fila.indexOf(j));
+    return { x: -3.6 - k * 1.1, z: 1.6 + k * 0.35, espera: true };
   }
 
   alMensaje(j, m) {
     if (m.t !== 'golpe' || !this.jugando) return;
-    j.swing = 0.35;
     const l = this.lanzamiento;
+    // solo batea a quien le toca; los demás esperan su turno
+    if (this.bateador() !== j) return;
+    j.swing = 0.35;
     if (!l || l.bateo.has(j.token)) return;
     l.bateo.add(j.token);
     const t = l.t - 0.08;
     const error = Math.abs(t - l.viaje);
-    const arriba = new THREE.Vector3(j.px, 2.6 + (Math.max(0, this.activos().indexOf(j)) % 3) * 0.6, 0);
+    const arriba = new THREE.Vector3(j.px, 2.8, 0);
     if (error > VENTANA) {
       this.avisar(j, 'malo');
       this.texto3D(arriba, '¡STRIKE!', '#e84a3c', 0.9);
       return;
     }
+    l.golpeado = true;
     const calidad = 1 - error / VENTANA;
     const fuerza = limitar(Number(m.fuerza) || 0.6, 0.2, 1);
     const metros = Math.round(30 + calidad * fuerza * 110 + azar(-5, 5));
@@ -273,11 +284,12 @@ class JuegoBeisbol extends Juego3D {
       j.swing = Math.max(0, j.swing - dt);
       if (!j.m) continue;
       j.m.g.visible = j.activo;
-      const x = this.xBateador(j);
-      j.px += (x - j.px) * Math.min(1, dt * 5);
-      j.m.g.position.set(j.px, 0, Z_BATEADOR);
-      // mira hacia el plato (+x), con el hombro izquierdo hacia el lanzador
-      j.m.g.rotation.y = -Math.PI / 2;
+      const lu = this.lugar(j);
+      j.px += (lu.x - j.px) * Math.min(1, dt * 4);
+      j.pz = (j.pz ?? lu.z) + (lu.z - (j.pz ?? lu.z)) * Math.min(1, dt * 4);
+      j.m.g.position.set(j.px, 0, j.pz);
+      // al bate: mira hacia el plato (+x), con el hombro izquierdo hacia el lanzador; en espera: mira al campo
+      j.m.g.rotation.y = lu.espera ? -0.5 : -Math.PI / 2;
       const s = j.swing > 0 ? 1 - j.swing / 0.35 : 0;
       // en el marco del bateador: +x = hacia el receptor, -z = hacia el plato, -x = hacia el lanzador
       const phi = 0.35 + s * 3.5;
@@ -286,27 +298,40 @@ class JuegoBeisbol extends Juego3D {
       j.m.bate.quaternion.setFromUnitVectors(EJE_Y, DIR_BATE);
       j.m.brazos.rotation.set(1.1 - elev * 0.5, Math.PI / 2 - phi, 0, 'YXZ');
     }
+    const enTurno = this.bateador();
+    if (this.jugando && enTurno && this.avisado !== enTurno.token) {
+      this.avisado = enTurno.token;
+      this.avisar(enTurno, 'aviso', { texto: '⚾ ¡Te toca batear!' });
+      if (this.activos().length > 1) this.texto3D(new THREE.Vector3(-0.9, 3.4, 0), `¡Turno de ${enTurno.nombre}!`, enTurno.color, 1.2);
+    }
     if (this.jugando) {
       if (!this.lanzamiento) {
         this.proximo -= dt;
         this.lanzador = Math.min(1, this.lanzador + dt * 2);
         if (this.proximo <= 0) {
-          this.lanzamiento = { t: 0, viaje: this.dif.viaje * azar(0.85, 1.2), curva: azar(-0.3, 0.3), bateo: new Set(), quienes: this.activos().map((j) => j.token) };
+          const b = this.bateador();
+          this.lanzamiento = { t: 0, viaje: this.dif.viaje * azar(0.85, 1.2), curva: azar(-0.3, 0.3), bateo: new Set(), quienes: b ? [b.token] : [], golpeado: false };
           this.lanzador = 0;
           this.sonido.ruido(0.25, { tipo: 'bandpass', frec: 500, hasta: 1500, vol: 0.15 });
         }
       } else {
         const l = this.lanzamiento;
         l.t += dt;
-        if (l.t > l.viaje + 0.5) {
-          for (const j of this.activos()) {
-            if (!l.bateo.has(j.token)) {
-              this.texto3D(new THREE.Vector3(j.px, 2.6, 0), '¡STRIKE!', '#e84a3c', 0.9);
+        if (!l.avisoStrike && l.t > l.viaje + 0.25) {
+          l.avisoStrike = true;
+          for (const token of l.quienes) {
+            const j = this.jugadores.get(token);
+            if (j && !l.bateo.has(token)) {
+              this.texto3D(new THREE.Vector3(j.px, 2.8, 0), '¡STRIKE!', '#e84a3c', 0.9);
               this.avisar(j, 'malo');
             }
           }
+        }
+        // la pelota sigue derecho hasta pasar el plato; luego le toca al siguiente
+        if (l.t > l.viaje * 1.9 + 0.2) {
           this.lanzamiento = null;
           this.proximo = this.dif.pausa * azar(0.8, 1.2);
+          this.turno = (this.turno || 0) + 1;
         }
       }
     }
@@ -318,19 +343,20 @@ class JuegoBeisbol extends Juego3D {
     // pelota lanzada
     let usadas = 0;
     if (l) {
-      const k = limitar(l.t / l.viaje, 0, 1.5);
+      const k = limitar(l.t / l.viaje, 0, 2);
       for (const token of l.quienes) {
         const j = this.jugadores.get(token);
-        if (!j || !j.activo || l.bateo.has(token)) continue;
+        if (!j || !j.activo || l.golpeado) continue;
         // cada pelota viaja de la mano del lanzador al punto de contacto de su bateador y sigue al receptor
         const fin = contacto(j.px);
         const p = MANO.clone().lerp(fin, k);
-        if (k > 1) p.z = fin.z + (k - 1) * 4;
+        // pasado el plato sigue en línea recta (lerp con k > 1 continúa la recta) y cae un poco
+        if (k > 1) p.y -= (k - 1) * (k - 1) * 0.8;
         p.x += l.curva * k * (1 - k) * 1.2;
         p.y += Math.sin(Math.min(1, k) * Math.PI) * 0.35;
         const b = this.bolaLanzada(usadas++);
         b.position.copy(p);
-        b.visible = k < 1.45 && k > 0.05;
+        b.visible = k > 0.05 && p.z < 8.5 && p.y > 0.05;
         b.rotation.x += dt * 40;
       }
     }
@@ -375,12 +401,14 @@ class JuegoBeisbol extends Juego3D {
   dibujar2D(c) {
     const { h } = this;
     const fs = Math.max(11, Math.round(h * 0.022));
+    const b = this.bateador();
     for (const j of this.activos()) {
       if (!j.m) continue;
-      const p = this.aPantalla(new THREE.Vector3(j.px, 0, 0.6));
-      pastilla(c, p.x, Math.min(h - fs * 1.6, p.y + fs), j.nombre, { tam: fs, alinear: 'center', fondo: j.color, color: '#fffaf0' });
+      const p = this.aPantalla(new THREE.Vector3(j.px, 0, (j.pz ?? Z_BATEADOR) + 0.3));
+      const turno = j === b;
+      pastilla(c, p.x, Math.min(h - fs * 1.6, p.y + fs), turno ? `▶ ${j.nombre}` : j.nombre, { tam: turno ? Math.round(fs * 1.2) : fs, alinear: 'center', fondo: j.color, color: '#fffaf0' });
     }
-    this.marcador(c, ['⚾ JONRÓN']);
+    this.marcador(c, b ? ['⚾ JONRÓN', `AL BATE: ${b.nombre}`] : ['⚾ JONRÓN']);
   }
 
   detalle(j) {

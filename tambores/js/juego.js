@@ -4,7 +4,7 @@ import { rotulo } from '../../comun/dibujo.js?v=3';
 const BPM = 104;
 const BEAT = 60 / BPM;
 const VIAJE = 1.8;
-const VENTANA = 0.2;
+const VENTANA = 0.22;
 const RETRASO = 0.12;
 const TAMBORES = [
   { color: '#e84a3c', nombre: 'IZQUIERDA' },
@@ -183,8 +183,8 @@ class JuegoTambores extends Juego3D {
 
   alMensaje(j, m) {
     if (m.t !== 'golpe' || !this.jugando) return;
-    // se usa la mira de antes del golpe (la manda el celular), porque al golpear la mano se mueve
-    const tambor = this.carril(Number.isFinite(m.x) ? m.x : j.sx);
+    // el celular manda qué tambor eligió justo antes del golpe
+    const tambor = [0, 1, 2].includes(m.tambor) ? m.tambor : this.carril(Number.isFinite(m.x) ? m.x : j.sx);
     j.golpe = tambor;
     j.golpeT = 0.25;
     this.flash[tambor] = 0.2;
@@ -267,8 +267,9 @@ class JuegoTambores extends Juego3D {
     const lista = this.activos();
     lista.forEach((j, idx) => {
       if (!j.palo) return;
-      const tambor = this.carril(j.sx);
-      const enMismo = lista.filter((o) => this.carril(o.sx) === tambor);
+      const donde = (o) => (o.golpeT > 0 && o.golpe >= 0 ? o.golpe : this.carril(o.sx));
+      const tambor = donde(j);
+      const enMismo = lista.filter((o) => donde(o) === tambor);
       const pos = enMismo.indexOf(j);
       const x = xTambor(tambor) + (pos - (enMismo.length - 1) / 2) * 0.45;
       j.px += (x - j.px) * Math.min(1, dt * 12);
@@ -311,8 +312,8 @@ export default {
   nombre: 'Tambores',
   color: '#b8383a',
   resumen: 'Toca el tambor correcto al ritmo de la música.',
-  como: 'Apunta a la izquierda, al centro o a la derecha para elegir tambor y golpea con el celular cuando la nota llegue al tambor (o toca ¡PUM!).',
-  control: { tipo: 'golpe', apuntar: true, clave: 'tambores', boton: '🥁 ¡PUM!', umbral: 9, pausa: 220 },
+  como: 'Gira la muñeca a la izquierda, plano o a la derecha para elegir tambor y baja el celular de golpe cuando la nota llegue. También puedes tocar los tambores en el celular.',
+  control: { tipo: 'tambor', umbral: 11, pausa: 200 },
   crear: (canvas, audio) => new JuegoTambores(canvas, audio),
   musica: (audio) =>
     audio.sonido.musica({ bpm: BPM, melodia: [64, null, 67, null, 69, null, 67, 64, 62, null, 64, null, 60, null, null, null], bajo: [40, null, null, null, 43, null, null, null], timbre: 'triangle', vol: 0.035, bombo: true }),

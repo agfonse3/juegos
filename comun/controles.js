@@ -423,6 +423,127 @@ export const MANDOS = {
     return { fin: () => { suscribir(app, fuera)(); app.movimiento.alCambiar = null; } };
   },
 
+  // tres tambores: se elige girando la muñeca (izquierda / plano / derecha)
+  // y se golpea bajando el celular de golpe; también se pueden tocar los botones
+  tambor(el, app, cfg) {
+    const nombres = cfg.tambores || [
+      { color: '#e84a3c', texto: 'IZQ' },
+      { color: '#f2a516', texto: 'CENTRO' },
+      { color: '#2f6fd6', texto: 'DER' },
+    ];
+    const q = html(
+      el,
+      `<div class="zona tambor-guia"><div class="texto-zona"><b></b><small></small></div><div class="giro"><i></i></div></div>
+       <div class="pads">${nombres.map((t, i) => `<button data-i="${i}" style="--b:${t.color}">🥁<small>${t.texto}</small></button>`).join('')}</div>
+       <div class="herramientas"><button class="boton centrarBtn">🎯 Centrar</button><button class="boton gestoBtn"></button></div>`,
+    );
+    const pads = [...q('.pads').children];
+    let gesto = guardado.leer('gesto-tambor') !== 'no';
+    let base = Number(guardado.leer('base-tambor')) || 0;
+    let giro = null;
+    let elegido = 1;
+    let armado = true;
+    let ultimo = 0;
+    const historia = [];
+    const textos = () => {
+      app.modoDedo = !gesto;
+      q('.gestoBtn').textContent = gesto ? '📱 Sensor: sí' : '📱 Sensor: no';
+      q('.zona b').textContent = gesto ? '⟲ GIRA LA MUÑECA · BAJA DE GOLPE ⟳' : '👆 TOCA LOS TAMBORES';
+      q('.zona small').textContent = gesto
+        ? 'Inclínalo a la izquierda, plano o a la derecha para elegir tambor, y golpea hacia abajo como con una baqueta'
+        : 'Toca el tambor del color de la nota cuando llegue';
+    };
+    const inclinacion = (e) => {
+      const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+      if (ang === 90) return e.beta;
+      if (ang === 270 || ang === -90) return -e.beta;
+      return e.gamma;
+    };
+    const orientacion = (e) => {
+      if (e.gamma == null) return;
+      giro = inclinacion(e);
+      const d = giro - base;
+      // con un margen para que no salte entre dos tambores
+      if (elegido === 1) elegido = d < -16 ? 0 : d > 16 ? 2 : 1;
+      else if (elegido === 0 && d > -10) elegido = d > 16 ? 2 : 1;
+      else if (elegido === 2 && d < 10) elegido = d < -16 ? 0 : 1;
+    };
+    window.addEventListener('deviceorientation', orientacion);
+    const antes = (ms) => {
+      const limite = performance.now() - ms;
+      for (let i = historia.length - 1; i >= 0; i--) if (historia[i].t <= limite) return historia[i].i;
+      return historia.length ? historia[0].i : elegido;
+    };
+    const golpe = (i, fuerza) => {
+      if (!app.control.conectado) return;
+      ultimo = performance.now();
+      app.enviar({ t: 'golpe', tambor: i, x: i - 1, y: 0, fuerza: Math.round(fuerza * 100) / 100 });
+      app.vib(25);
+      app.efecto(pads[i], 'destello');
+    };
+    // el golpe cuenta en cuanto el movimiento pasa el umbral (sin esperar al pico),
+    // y se vuelve a armar cuando el celular se calma
+    const umbral = cfg.umbral || 11;
+    app.movimiento.alCambiar = (a) => {
+      if (!gesto || app.estado !== 'jugando') return;
+      const m = Math.hypot(a.x, a.y, a.z);
+      const ahora = performance.now();
+      if (!armado && ahora - ultimo > 320) armado = true;
+      // la bajada y el frenón del mismo golpe dan dos picos: la pausa evita contarlo doble
+      if (armado && m > umbral && ahora - ultimo > (cfg.pausa || 200)) {
+        armado = false;
+        golpe(antes(120), limitar((m - umbral) / 20, 0, 1) * 0.7 + 0.3);
+      } else if (!armado && m < umbral * 0.45 && ahora - ultimo > 180) armado = true;
+    };
+    q('.pads').addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('[data-i]');
+      if (!b) return;
+      e.preventDefault();
+      if (app.pidePermiso && gesto && !app.hayySensor()) app.pedirSensor();
+      elegido = Number(b.dataset.i);
+      golpe(elegido, 0.7);
+    });
+    q('.centrarBtn').addEventListener('click', () => {
+      if (app.pidePermiso && !app.hayySensor()) return app.pedirSensor();
+      if (giro != null) {
+        base = giro;
+        guardado.escribir('base-tambor', String(Math.round(base)));
+      }
+      elegido = 1;
+      app.vib(15);
+      app.toast('🎯 Centrado: así es el tambor del centro');
+    });
+    q('.gestoBtn').addEventListener('click', () => {
+      gesto = !gesto;
+      guardado.escribir('gesto-tambor', gesto ? 'si' : 'no');
+      textos();
+    });
+    textos();
+    const fuera = [
+      app.on('cuadro', () => {
+        historia.push({ t: performance.now(), i: elegido });
+        while (historia.length > 40) historia.shift();
+        pads.forEach((p, i) => p.classList.toggle('elegido', gesto && i === elegido));
+        const d = giro == null ? 0 : limitar((giro - base) / 30, -1, 1);
+        q('.giro i').style.left = 50 + d * 44 + '%';
+        q('.giro i').style.background = nombres[elegido].color;
+        app.enviarPosicion({ x: elegido - 1, y: 0 });
+      }),
+      app.on('mensaje', (m) => {
+        if (m.t !== 'fx') return;
+        if (m.k === 'bueno') app.vib(m.fuerte ? [30, 25, 60] : 30);
+        else if (m.k === 'malo') app.vib([60, 40, 60]);
+      }),
+    ];
+    return {
+      fin: () => {
+        suscribir(app, fuera)();
+        app.movimiento.alCambiar = null;
+        window.removeEventListener('deviceorientation', orientacion);
+      },
+    };
+  },
+
   inclinar(el, app) {
     const q = html(
       el,

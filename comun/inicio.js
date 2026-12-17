@@ -7,7 +7,7 @@ import zombis from '../zombis/js/juego.js?v=3';
 import nave from '../nave/js/juego.js?v=3';
 import resortera from '../resortera/js/juego.js?v=3';
 import carrera from '../carrera/js/juego.js?v=3';
-import dardos from '../dardos/js/juego.js?v=3';
+import delfines from '../delfines/js/juego.js?v=3';
 import laberinto from '../laberinto/js/juego.js?v=3';
 import beisbol from '../beisbol/js/juego.js?v=3';
 import pesca from '../pesca/js/juego.js?v=3';
@@ -17,4 +17,4 @@ import tenis from '../tenis/js/juego.js?v=3';
 import grafiti from '../grafiti/js/juego.js?v=3';
 import trivia from '../trivia/js/juego.js?v=3';
 
-new Maraton([patos, corte, circo, bolos, zombis, nave, resortera, carrera, dardos, laberinto, beisbol, pesca, carros, tambores, tenis, grafiti, trivia]);
+new Maraton([patos, corte, circo, bolos, zombis, nave, resortera, carrera, delfines, laberinto, beisbol, pesca, carros, tambores, tenis, grafiti, trivia]);

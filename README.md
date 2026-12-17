@@ -50,7 +50,7 @@ Apunta el celular hacia donde quieres que vaya tu nave y atraviesa los aros que 
 
 Todos los juegos están hechos en 3D con [Three.js](https://threejs.org/) (la misma biblioteca sobre la que está construido A-Frame). Se usa Three.js directo porque A-Frame impone su propio ciclo de dibujo y una sola escena por página, y la maratón necesita cambiar de juego y generar miniaturas en la misma página.
 
-- **Bolos:** física real con [cannon-es](https://github.com/pmndrs/cannon-es): la bola rueda, los pinos chocan entre sí y caen al foso. Cada jugador tiene su carril y una sola cámara encuadra todos los carriles ocupados.
+- **Bolos:** física real con [cannon-es](https://github.com/pmndrs/cannon-es): la bola rueda, los pinos chocan entre sí y caen al foso. Todos juegan por turnos en el mismo carril: cada quien tira su cuadro completo y pasa al siguiente.
 - **Noche de Zombis:** cementerio con niebla, luna y faroles. Los zombis salen de la tierra, caminan animados y se detecta el disparo con un rayo desde la mira.
 - **Corte Neón:** túnel de neón que late con la música, cristales que se parten en dos mitades al cortarlos, espadas de luz con estela y láseres en los drops. Cada cristal sale del color de un jugador y solo esa persona puede cortarlo; los dorados son de todos. Con más jugadores salen más cristales.
 - **Autopista:** carretera al atardecer con tráfico, camiones, conos que salen volando, monedas y una estrella que te hace invencible.
@@ -60,11 +60,11 @@ Todos los juegos están hechos en 3D con [Three.js](https://threejs.org/) (la mi
 - **Carrera de Pollitos:** pista de atletismo con gradas, arco de meta y confeti; la cámara encuadra a todos los pollitos, del último al primero.
 - **Gran Circo:** carpa a rayas con focos y público; todos los acróbatas comparten la misma pista y los aros de fuego cruzan todas las filas.
 - **Resortera Loca:** vista desde atrás de la resortera con las torres al frente; se apunta con el celular y se lanza con un empujón. Física real (cannon-es): los bloques de madera, piedra y vidrio se caen y se rompen, y los robotitos explotan.
-- **Dardos:** diana en la pared de un bar con foco y letrero de neón; los dardos vuelan y se quedan clavados.
+- **Carrera de Delfines:** vista desde atrás en el mar; cada delfín nada en su carril y salta al mover el celular hacia arriba. Los aros dan turbo, los troncos frenan y los peces dorados dan puntos; al llegar a la meta empieza otra carrera.
 - **Laberinto:** bandeja de madera que se inclina con los celulares, bolitas metálicas, monedas que giran y una bandera ondeando.
-- **Jonrón:** estadio de noche con torres de luz y público; las bolas bateadas dejan estela y los jonrones sueltan fuegos artificiales.
+- **Jonrón:** estadio de noche con torres de luz y público; se batea por turnos, un lanzamiento cada quien. En el strike la pelota sigue derecho; las bateadas dejan estela y los jonrones sueltan fuegos artificiales.
 - **Pesca:** corte del lago al atardecer con muelle, algas que se mecen, burbujas y peces 3D.
-- **Tambores:** tres tambores en un escenario con faroles; las notas llegan por carriles de neón.
+- **Tambores:** tres tambores en un escenario con faroles; las notas llegan por carriles de neón. En el celular se elige el tambor girando la muñeca (izquierda, plano o derecha) y se golpea bajando el celular de golpe; también hay tres botones de tambor para tocar con el dedo.
 - **Grafiti:** callejón de noche con muro de ladrillo; la pintura escurre y un rodillo 3D limpia el muro.
 - **Trivia:** estudio de concurso con pantalla gigante, luces que barren y un atril por jugador que se enciende al responder.
 

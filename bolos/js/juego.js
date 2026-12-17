@@ -13,6 +13,7 @@ const LARGO = INICIO - FIN;
 const CABEZA = -12;
 const RB = 0.108;
 const SALIDA = 0.6;
+const CARRIL_JUEGO = 3; // todos juegan por turnos en este carril
 
 const xCarril = (k) => (k - (CARRILES - 1) / 2) * SEP;
 
@@ -294,8 +295,7 @@ class JuegoBolos extends Juego3D {
   }
 
   alEntrar(j) {
-    const usados = new Set([...this.jugadores.values()].filter((o) => o !== j).map((o) => o.carril));
-    j.carril = [...Array(CARRILES).keys()].find((k) => !usados.has(k)) ?? 0;
+    j.carril = CARRIL_JUEGO;
     this.armarJugador(j);
   }
 
@@ -335,6 +335,8 @@ class JuegoBolos extends Juego3D {
 
   preparar() {
     for (const c of this.carriles) this.rack(c);
+    this.turno = 0;
+    this.turnoDe = null;
     for (const j of this.jugadores.values()) {
       if (j.enMundo) this.mundo.removeBody(j.bola);
       Object.assign(j, { fase: 'listo', t: 0, tiro: 1, chuzas: 0, derribados: 0, previos: 0, puntos: 0, cartel: null, enMundo: false, rastro: [] });
@@ -342,8 +344,34 @@ class JuegoBolos extends Juego3D {
   }
 
   alMensaje(j, m) {
-    if (m.t !== 'golpe' || !this.jugando || j.fase !== 'listo') return;
+    if (m.t !== 'golpe' || !this.jugando || j.fase !== 'listo' || this.actual() !== j) return;
     this.lanzar(j, limitar(Number(m.fuerza) || 0.6, 0.2, 1));
+  }
+
+  // Jugador al que le toca: cada quien tira su cuadro completo y pasa al siguiente.
+  actual() {
+    const lista = this.activos().filter((j) => j.malla);
+    return lista.length ? lista[(this.turno || 0) % lista.length] : null;
+  }
+
+  // Si cambió el turno (porque terminó un cuadro o porque alguien se fue), se paran los pinos y se avisa.
+  revisarTurno() {
+    const a = this.actual();
+    if (!a || a.token === this.turnoDe) return;
+    const anterior = this.turnoDe && this.jugadores.get(this.turnoDe);
+    if (anterior && anterior.enMundo) {
+      this.mundo.removeBody(anterior.bola);
+      anterior.enMundo = false;
+    }
+    if (anterior) anterior.fase = 'listo';
+    this.turnoDe = a.token;
+    this.rack(this.carriles[CARRIL_JUEGO]);
+    a.tiro = 1;
+    a.fase = 'listo';
+    if (this.jugando) {
+      this.avisar(a, 'aviso', { texto: '🎳 ¡Te toca tirar!' });
+      if (this.activos().length > 1) this.anuncio = { txt: `TURNO DE ${a.nombre.toUpperCase()}`, color: a.color, vida: 1.8 };
+    }
   }
 
   // Posición de la bola según hacia dónde apuntaba el celular un instante antes del movimiento.
@@ -372,7 +400,8 @@ class JuegoBolos extends Juego3D {
   }
 
   demo(k) {
-    if (k === 8) for (const j of this.jugadores.values()) this.lanzar(j, 0.85);
+    const a = this.actual();
+    if (k % 8 === 0 && a && a.fase === 'listo') this.lanzar(a, 0.85);
   }
 
   actualizar(dt) {
@@ -383,10 +412,17 @@ class JuegoBolos extends Juego3D {
       j.rastro.push({ t: this.reloj, x: j.sx });
       while (j.rastro.length && this.reloj - j.rastro[0].t > 1) j.rastro.shift();
     }
+    this.revisarTurno();
+    if (this.anuncio) {
+      this.anuncio.vida -= dt;
+      if (this.anuncio.vida <= 0) this.anuncio = null;
+    }
     this.mundo.step(1 / 120, dt, 10);
     for (const c of this.carriles) for (const p of c.pinos) if (p.activo) this.copiar(p);
+    const enTurno = this.actual();
     for (const j of this.jugadores.values()) {
       if (!j.malla) continue;
+      j.malla.visible = j.activo && (j === enTurno || j.fase !== 'listo');
       const c = this.carriles[j.carril];
       const b = j.bola;
       if (j.cartel) {
@@ -397,7 +433,7 @@ class JuegoBolos extends Juego3D {
         const x = c.x + limitar(j.sx * 0.42, -0.42, 0.42);
         j.malla.position.set(x, RB + Math.abs(Math.sin(this.reloj * 3)) * 0.01, SALIDA);
         j.malla.rotation.set(0, this.reloj * 0.5, 0);
-        j.flecha.visible = j.activo;
+        j.flecha.visible = j.activo && j === enTurno;
         j.flecha.position.set(x - (x - c.x) * 0.05, 0.004, SALIDA - 1.2);
         j.flecha.rotation.z = (x - c.x) * 0.06;
         j.flecha.material.opacity = 0.55 + Math.sin(this.reloj * 6) * 0.25;
@@ -430,23 +466,20 @@ class JuegoBolos extends Juego3D {
   }
 
   // Una sola cámara para todos: encuadra los carriles ocupados, de punta a punta.
+  // Una sola cámara detrás de quien tira, mirando por el carril de juego.
   moverCamara(dt) {
-    const xs = this.activos().filter((j) => j.malla).map((j) => this.carriles[j.carril].x);
-    const min = xs.length ? Math.min(...xs) : xCarril(2);
-    const max = xs.length ? Math.max(...xs) : xCarril(5);
-    const cx = (min + max) / 2;
-    const ancho = max - min + SEP * 1.2;
-    const estrecho = Math.max(1, 1.6 / Math.max(0.4, this.camara.aspect));
-    const lejos = (1.2 + ancho * 0.75) * estrecho;
-    const meta = new THREE.Vector3(cx, 1.8 + lejos * 0.6, INICIO + 0.2 + lejos * 0.7);
+    const cx = this.carriles[CARRIL_JUEGO].x;
+    const estrecho = Math.max(1, 1.3 / Math.max(0.4, this.camara.aspect));
+    const meta = new THREE.Vector3(cx, 2.1 + estrecho * 0.4, INICIO + 3.2 + estrecho * 1.2);
+    const mira = new THREE.Vector3(cx, 0, -8.5);
     const k = 1 - Math.exp(-dt * 2.5);
     if (!this.camLista) {
       this.camara.position.copy(meta);
-      this.camMira = new THREE.Vector3(cx, 0, -6);
+      this.camMira = mira.clone();
       this.camLista = true;
     }
     this.camara.position.lerp(meta, k);
-    this.camMira.lerp(new THREE.Vector3(cx, 0, -7 - Math.min(lejos, 6) * 0.2), k);
+    this.camMira.lerp(mira, k);
     this.camara.lookAt(this.camMira);
   }
 
@@ -484,6 +517,8 @@ class JuegoBolos extends Juego3D {
     if (caidos === 10 || j.tiro === 2) {
       this.rack(c);
       j.tiro = 1;
+      // terminó su cuadro: le toca al siguiente
+      this.turno = (this.turno || 0) + 1;
     } else {
       j.tiro = 2;
       for (const p of c.pinos) {
@@ -507,15 +542,27 @@ class JuegoBolos extends Juego3D {
     const { w, h } = this;
     const lista = this.activos().filter((j) => j.malla);
     if (!lista.length) rotulo(c, 'Escanea el código para tomar un carril', w / 2, h * 0.88, { tam: Math.round(h * 0.035), color: '#fffaf0' });
+    const enTurno = this.actual();
+    // fila de turnos abajo
+    if (lista.length > 1) {
+      const t = Math.max(11, Math.round(h * 0.022));
+      let x = 16;
+      for (const j of lista) {
+        const yo = j === enTurno;
+        x += pastilla(c, x, h - t * 1.9, yo ? `▶ ${j.nombre}` : j.nombre, { tam: yo ? Math.round(t * 1.15) : t, fondo: yo ? j.color : '#fffaf0', color: yo ? '#fffaf0' : '#1d1a2b', sombra: 3 }) + 8;
+      }
+    }
+    if (this.anuncio) rotulo(c, this.anuncio.txt, w / 2, h * 0.3, { tam: Math.round(h * 0.06), color: this.anuncio.color, alfa: Math.min(1, this.anuncio.vida * 2) });
     for (const j of lista) {
+      if (j !== enTurno && !j.cartel) continue;
       const carril = this.carriles[j.carril];
       const a = this.aPantalla(new THREE.Vector3(carril.x - SEP / 2, 0, INICIO));
       const b = this.aPantalla(new THREE.Vector3(carril.x + SEP / 2, 0, INICIO));
       const ancho = Math.abs(b.x - a.x);
       const tam = Math.max(10, Math.round(Math.min(h * 0.03, ancho * 0.11)));
       const base = this.aPantalla(new THREE.Vector3(carril.x, 0, INICIO + 0.2));
-      pastilla(c, base.x, Math.min(h - tam * 1.6, base.y + tam * 1.2), `${j.nombre} · ${j.fase === 'listo' ? `TIRO ${j.tiro}` : '…'}`, { tam, alinear: 'center', fondo: j.color, color: '#fffaf0' });
-      if (j.fase === 'listo' && this.jugando && lista.length <= 4) {
+      if (j === enTurno) pastilla(c, base.x, Math.min(h - tam * 4.2, base.y + tam * 1.2), `${j.nombre} · ${j.fase === 'listo' ? `TIRO ${j.tiro}` : '…'}`, { tam, alinear: 'center', fondo: j.color, color: '#fffaf0' });
+      if (j === enTurno && j.fase === 'listo' && this.jugando) {
         const al = 0.6 + Math.sin(this.reloj * 5) * 0.4;
         rotulo(c, '¡Balancea!', base.x, Math.min(h - tam * 4, base.y - tam * 1.5), { tam: Math.round(tam * 0.9), color: '#fffaf0', alfa: al });
       }
@@ -525,7 +572,7 @@ class JuegoBolos extends Juego3D {
         const p = this.aPantalla(new THREE.Vector3(carril.x, 1.2, CABEZA + 1));
         const pa = this.aPantalla(new THREE.Vector3(carril.x - SEP / 2, 1.2, CABEZA + 1));
         const anchoPinos = Math.abs(p.x - pa.x) * 2;
-        const txt = lista.length > 2 ? j.cartel.txt.replace(' PINOS', '').replace(' PINO', '').replace('¡AL CANAL!', 'CANAL') : j.cartel.txt;
+        const txt = j.cartel.txt;
         rotulo(c, txt, p.x, p.y, { tam: Math.round(Math.max(12, Math.min((anchoPinos * 1.6) / Math.max(3, txt.length), h * 0.08)) * escala), color: j.cartel.color, alfa: Math.min(1, k * 3) });
       }
     }
