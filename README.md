@@ -9,7 +9,7 @@ Colección de juegos para el navegador. La pantalla grande (PC, TV o proyector) 
 | ⚔️ Corte Neón | `corte/` | una espada: corta cristales al ritmo de música techno y esquiva las minas |
 | 🦆 Tiro al Pato | `patos/` | una pistola: apunta y dispara a los patos que cruzan el cielo |
 | 🧟 Noche de Zombis | `zombis/` | una pistola: dispara a los zombis antes de que lleguen a la casa |
-| 🎯 Resortera Loca | `resortera/` | una resortera: hacia atrás tensa, hacia adelante lanza |
+| 🎯 Resortera Loca | `resortera/` | un empujón hacia adelante lanza; el ángulo y la fuerza van solos |
 | 🎪 Gran Circo | `circo/` | el salto: levantar el celular de golpe hace saltar los aros |
 | 🚀 Ruta Estelar | `nave/` | el timón de una nave que atraviesa aros |
 
@@ -36,7 +36,7 @@ Los zombis caminan hacia la casa. Dispara al cuerpo o a la cabeza (vale más). T
 
 ### Resortera Loca
 
-Apunta con la parte de arriba del celular a la pantalla. Inclínalo arriba o abajo para cambiar la altura del tiro (en la pantalla se ve la trayectoria con tu color). **Jala el celular hacia ti** para tensar (vibra más mientras más tenso) y **empújalo rápido hacia la pantalla** para lanzar. Con **✋ Usar dedo** se juega arrastrando hacia atrás y soltando. Los bloques de vidrio, madera y piedra se rompen; los robotitos valen 500. Al derribarlos todos sale una torre nueva.
+Se ve de lado: la resortera a la izquierda y las torres a la derecha. Cada jugador tiene una trayectoria de su color que **sube, baja, se alarga y se acorta sola** (la barrita junto a la resortera es la fuerza). No hay que apuntar: cuando tu trayectoria llegue a la torre, **dale un empujón al celular hacia adelante** o toca **🪃 ¡LANZA!**. Los bloques de vidrio, madera y piedra se rompen; los robotitos valen 500. Al derribarlos todos sale una torre nueva.
 
 ### Gran Circo
 
@@ -59,7 +59,7 @@ Todos los juegos están hechos en 3D con [Three.js](https://threejs.org/) (la mi
 - **Ruta Estelar:** naves en el espacio con nebulosa y estrellas que pasan volando; los anillos de neón llegan al ritmo de la música y hay asteroides que esquivar.
 - **Carrera de Pollitos:** pista de atletismo con gradas, arco de meta y confeti; la cámara encuadra a todos los pollitos, del último al primero.
 - **Gran Circo:** carpa a rayas con focos y público; todos los acróbatas comparten la misma pista y los aros de fuego cruzan todas las filas.
-- **Resortera Loca:** vista desde atrás de la resortera con las torres al frente; se apunta con el celular y se lanza con un empujón. Física real (cannon-es): los bloques de madera, piedra y vidrio se caen y se rompen, y los robotitos explotan.
+- **Resortera Loca:** vista de lado con la resortera en un montículo y las torres al otro lado; la trayectoria de cada jugador oscila sola y se lanza con un empujón. Física real (cannon-es): los bloques de madera, piedra y vidrio se caen y se rompen, y los robotitos explotan.
 - **Carrera de Delfines:** vista desde atrás en el mar; cada delfín nada en su carril y salta al mover el celular hacia arriba. Los aros dan turbo, los troncos frenan y los peces dorados dan puntos; al llegar a la meta empieza otra carrera.
 - **Laberinto:** bandeja de madera que se inclina con los celulares, bolitas metálicas, monedas que giran y una bandera ondeando.
 - **Jonrón:** estadio de noche con torres de luz y público; se batea por turnos, un lanzamiento cada quien. En el strike la pelota sigue derecho; las bateadas dejan estela y los jonrones sueltan fuegos artificiales.

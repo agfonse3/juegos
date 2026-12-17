@@ -19,22 +19,48 @@
     }
   </script>
 </head>
-<body>
+<body class="tv">
   <main id="menu" class="menu">
     <header class="cabecera">
-      <div class="marca">
-        <h1>JUEGA CON<br><span>TU CELULAR</span></h1>
-        <p>Una maratón de juegos en la misma sala. Escanea el código, escribe tu nombre y usa el celular como espada, pistola, raqueta o volante. Cuando se acaba el tiempo, pasan al siguiente nivel.</p>
-      </div>
-      <div class="panel-inicio carta">
-        <div id="opciones"></div>
-        <button id="empezar" class="btn primario grande">▶ Empezar en el nivel 1</button>
-      </div>
+      <h1 class="logo"><span class="logo-1">JUEGA CON</span><span class="logo-2">TU CELULAR</span></h1>
+      <p class="lema">Maratón de juegos para la sala · escanea el código y tu celular es el control</p>
     </header>
+
+    <section class="destacado">
+      <div class="portada">
+        <canvas id="portada" width="640" height="360"></canvas>
+        <span class="cinta-dest">NIVEL <b id="destNivel">1</b></span>
+      </div>
+      <div class="info-dest">
+        <span class="sobre">⭐ DESTACADO</span>
+        <h2 id="destNombre"></h2>
+        <p id="destResumen" class="resumen"></p>
+        <div id="destChips" class="chips"></div>
+        <p id="destComo" class="como"></p>
+        <div id="opciones"></div>
+        <button id="empezar" class="btn-jugar">▶ JUGAR</button>
+      </div>
+    </section>
+
+    <h3 class="seccion"><span id="cuantos">TODOS LOS JUEGOS</span></h3>
     <div id="niveles" class="niveles"></div>
   </main>
 
   <section id="juego" class="juego oculto">
+    <header class="barra">
+      <div class="cinta"><small id="nivelNum">Nivel 1</small><h2 id="nivelNombre"></h2></div>
+      <ul id="jugadores" class="jugadores"></ul>
+      <div class="unirse">
+        <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr" data-qr></div></a>
+        <div>
+          <p class="codigo">Sala <b class="codigoSala">····</b></p>
+          <p class="estado estadoRed"></p>
+        </div>
+      </div>
+      <button id="completa" class="icono" title="Pantalla completa (F)">⛶</button>
+      <button id="salir" class="icono" title="Volver al menú (Esc)">✕</button>
+    </header>
+
     <div id="escenario" class="escenario">
       <canvas id="lienzo"></canvas>
 
@@ -71,23 +97,6 @@
         </div>
       </div>
     </div>
-
-    <aside class="lateral">
-      <button id="salir" class="salir" title="Volver al menú (Esc)">✕</button>
-      <div class="cinta"><small id="nivelNum">Nivel 1</small><h2 id="nivelNombre"></h2></div>
-      <div class="carta unirse">
-        <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr" data-qr></div></a>
-        <div>
-          <p class="lead">Escanea y únete</p>
-          <p class="codigo">Sala <b class="codigoSala">····</b></p>
-          <p class="estado estadoRed"></p>
-        </div>
-      </div>
-      <div class="carta ranking">
-        <h3>PUNTOS DEL NIVEL · ★ MARATÓN</h3>
-        <ul id="jugadores" class="jugadores"></ul>
-      </div>
-    </aside>
   </section>
 
   <script type="module" src="comun/inicio.js?v=3"></script>

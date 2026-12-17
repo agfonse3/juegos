@@ -73,13 +73,21 @@ function zonaApuntar(q, app, { clave, titulo = '🎯 CENTRAR', ayuda = 'Apunta e
 
 const ZONA = '<div class="zona"><div class="mira"><i></i></div><div class="texto-zona"><b></b><small></small></div></div>';
 
-function detectorGolpe(app, alGolpe, umbral = 13, pausa = 450) {
+function detectorGolpe(app, alGolpe, umbral = 13, pausa = 450, inmediato = false) {
   let pico = 0;
   let desde = 0;
   let ultimo = 0;
   app.movimiento.alCambiar = (a) => {
     const ahora = performance.now();
     const m = Math.hypot(a.x, a.y, a.z);
+    // inmediato: cuenta en cuanto pasa el umbral (para juegos donde importa el momento exacto)
+    if (inmediato) {
+      if (m > umbral && ahora - ultimo > pausa) {
+        ultimo = ahora;
+        alGolpe(limitar((m - umbral) / 22, 0, 1) * 0.7 + 0.3);
+      }
+      return;
+    }
     if (desde) {
       pico = Math.max(pico, m);
       if (ahora - desde > 120) {
@@ -326,21 +334,35 @@ export const MANDOS = {
       app.efecto(q('.salto'), 'destello');
     };
     const textos = () => (q('.gestoBtn').textContent = gesto ? '📱 Gesto: sí' : '📱 Gesto: no');
+    let lecturas = 0;
+    let avisado = false;
+    const desde = performance.now();
     const movimiento = (e) => {
       const ag = e.accelerationIncludingGravity;
-      if (!ag || ag.x == null) return;
-      if (!g) g = { x: ag.x, y: ag.y, z: ag.z };
-      g.x += (ag.x - g.x) * 0.08;
-      g.y += (ag.y - g.y) * 0.08;
-      g.z += (ag.z - g.z) * 0.08;
+      const lin = e.acceleration && e.acceleration.x != null ? e.acceleration : null;
+      if ((!ag || ag.x == null) && !lin) return;
+      lecturas++;
+      let a = lin;
+      let arriba = 0;
+      if (ag && ag.x != null) {
+        if (!g) g = { x: ag.x, y: ag.y, z: ag.z };
+        g.x += (ag.x - g.x) * 0.08;
+        g.y += (ag.y - g.y) * 0.08;
+        g.z += (ag.z - g.z) * 0.08;
+        if (!a) a = { x: ag.x - g.x, y: ag.y - g.y, z: ag.z - g.z };
+        const n = Math.hypot(g.x, g.y, g.z) || 1;
+        // cuánto sube el celular (la gravedad medida apunta hacia arriba)
+        arriba = (a.x * g.x + a.y * g.y + a.z * g.z) / n;
+      }
       if (!gesto || app.estado !== 'jugando') return;
-      const a = e.acceleration && e.acceleration.x != null ? e.acceleration : { x: ag.x - g.x, y: ag.y - g.y, z: ag.z - g.z };
-      const n = Math.hypot(g.x, g.y, g.z) || 1;
-      if ((a.x * g.x + a.y * g.y + a.z * g.z) / n > 5 && performance.now() - ultimo > 380) saltar();
+      const fuerza = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
+      // basta con levantarlo de golpe; un tirón fuerte en cualquier dirección también sirve
+      if ((arriba > 3.2 || fuerza > 9) && performance.now() - ultimo > 380) saltar();
     };
     window.addEventListener('devicemotion', movimiento);
     q('.salto').addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (gesto && !lecturas && app.pidePermiso) app.pedirSensor();
       saltar();
     });
     q('.gestoBtn').addEventListener('click', () => {
@@ -350,6 +372,16 @@ export const MANDOS = {
     });
     textos();
     const fuera = [
+      app.on('cuadro', () => {
+        if (!avisado && gesto && !lecturas && app.control.unido && performance.now() - desde > 3000) {
+          avisado = true;
+          q('.salto small').textContent = window.isSecureContext ? 'sensor sin permiso: toca aquí' : 'el sensor necesita https: toca aquí';
+          app.toast(app.pidePermiso ? 'Toca el botón para activar el sensor' : 'No detecto el sensor: toca el botón');
+        } else if (avisado && lecturas) {
+          avisado = false;
+          q('.salto small').textContent = 'o levanta el celular de golpe';
+        }
+      }),
       app.on('mensaje', (m) => {
         if (m.t !== 'fx') return;
         if (m.k === 'caida' || m.k === 'malo') {
@@ -387,7 +419,7 @@ export const MANDOS = {
       app.vib(30);
       app.efecto(q('.golpeBtn'), 'destello');
     };
-    detectorGolpe(app, (f) => golpe(f, true), cfg.umbral || 13, cfg.pausa || 450);
+    detectorGolpe(app, (f) => golpe(f, true), cfg.umbral || 13, cfg.pausa || 450, !!cfg.inmediato);
     q('.golpeBtn').addEventListener('pointerdown', (e) => {
       e.preventDefault();
       golpe(0.7);

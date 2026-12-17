@@ -206,7 +206,7 @@ class CarreraDelfines extends Juego3D {
   }
 
   alMensaje(j, m) {
-    if (m.t === 'salto') j.pedido = 0.15;
+    if (m.t === 'salto') j.pedido = 0.3; // se guarda un momento por si llega justo antes de caer
   }
 
   demo(k) {

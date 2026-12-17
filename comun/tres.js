@@ -238,7 +238,7 @@ export class Juego3D extends JuegoBase {
     c.globalCompositeOperation = 'source-over';
     c.drawImage(r.domElement, 0, 0, this.canvas.width, this.canvas.height);
     const c2 = this.empezarCuadro();
-    this.dibujar2D(c2);
+    if (!this.portada) this.dibujar2D(c2); // en las portadas del menú va sin marcador
     const base = Math.max(14, Math.round(this.h * 0.04));
     for (const t of this.textos3d) {
       const p = this.aPantalla(t.p, t.vista ? t.vista.camara : this.camara, t.vista);

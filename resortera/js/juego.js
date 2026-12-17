@@ -5,15 +5,23 @@ import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
 const ROBOT = 500;
 const RB = 0.36; // radio de la piedra
 const RR = 0.42; // radio del robotito
-const ORIGEN = new THREE.Vector3(0, 2.2, 5); // la resortera mira hacia el fondo (-z)
+// vista de lado: la resortera a la izquierda, las torres a la derecha
+const ORIGEN = new THREE.Vector3(-9, 2.2, 0);
 const G = 9.82;
-const PUNTOS_TRAYECTORIA = 16;
+const PUNTOS_TRAYECTORIA = 26;
 const rad = (g) => (g * Math.PI) / 180;
-// dirección del tiro según donde apunta el celular: x = izquierda/derecha, y = altura
-const giroDe = (j) => rad(limitar(j.sx, -1.2, 1.2) * 26);
-const alturaDe = (j) => rad(10 + ((limitar(j.sy, -1, 1) + 1) / 2) * 38);
-const velocidad = (fuerza) => 10.5 + 3 * fuerza;
-const FUERZA_GUIA = 0.6;
+const velocidad = (fuerza) => 8.5 + 8.5 * fuerza;
+// el ángulo y la fuerza suben y bajan solos; cada jugador va a su propio ritmo
+const PERIODO_ANG = 2.8;
+const PERIODO_FUERZA = 1.7;
+const LATENCIA = 0.12; // lo que tarda en llegar el empujón desde el celular
+function mira(j, t) {
+  const f = j.fase || 0;
+  return {
+    ang: 42 + 24 * Math.sin((t / PERIODO_ANG) * Math.PI * 2 + f),
+    fuerza: 0.6 + 0.4 * Math.sin((t / PERIODO_FUERZA) * Math.PI * 2 + f * 1.7 + 1),
+  };
+}
 
 const MATERIALES = {
   madera: { vida: 60, puntos: 20, masa: 1.2 },
@@ -114,7 +122,7 @@ class JuegoResortera extends Juego3D {
     sol.position.set(-10, 22, 8);
     sol.castShadow = true;
     sol.shadow.mapSize.set(2048, 2048);
-    Object.assign(sol.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 60 });
+    Object.assign(sol.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 70 });
     e.add(sol);
     const pasto = new THREE.Mesh(new THREE.PlaneGeometry(200, 100), new THREE.MeshStandardMaterial({ map: texturaPasto(), roughness: 1 }));
     pasto.rotation.x = -Math.PI / 2;
@@ -138,7 +146,7 @@ class JuegoResortera extends Juego3D {
       g.position.set(-30 + i * 12, azar(12, 18), -azar(40, 55));
       e.add(g);
     }
-    // resortera
+    // resortera vista de lado: una punta adelante y otra atrás
     const palo = new THREE.MeshStandardMaterial({ color: '#6b3f1d', roughness: 0.8 });
     const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, ORIGEN.y - 0.6, 10), palo);
     tronco.position.set(ORIGEN.x, (ORIGEN.y - 0.6) / 2, ORIGEN.z);
@@ -147,12 +155,18 @@ class JuegoResortera extends Juego3D {
     this.puntas = [];
     for (const l of [-1, 1]) {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.3, 8), palo);
-      b.position.set(ORIGEN.x + l * 0.45, ORIGEN.y - 0.1, ORIGEN.z);
-      b.rotation.z = -l * 0.45;
+      b.position.set(ORIGEN.x, ORIGEN.y - 0.1, ORIGEN.z + l * 0.45);
+      b.rotation.x = l * 0.45;
       b.castShadow = true;
       e.add(b);
-      this.puntas.push(new THREE.Vector3(ORIGEN.x + l * 0.72, ORIGEN.y + 0.45, ORIGEN.z));
+      this.puntas.push(new THREE.Vector3(ORIGEN.x, ORIGEN.y + 0.45, ORIGEN.z + l * 0.72));
     }
+    // montículo donde está la resortera
+    const monte = new THREE.Mesh(new THREE.SphereGeometry(2.4, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#4f9a48', roughness: 1 }));
+    monte.scale.y = 0.35;
+    monte.position.set(ORIGEN.x, 0, ORIGEN.z);
+    monte.receiveShadow = true;
+    e.add(monte);
     this.liga = new THREE.Line(new THREE.BufferGeometry().setFromPoints([this.puntas[0], ORIGEN, this.puntas[1]]), new THREE.LineBasicMaterial({ color: '#3a1f0c' }));
     e.add(this.liga);
     this.bolsa = new THREE.Mesh(new THREE.SphereGeometry(RB, 20, 14), new THREE.MeshStandardMaterial({ color: '#888', roughness: 0.5 }));
@@ -199,8 +213,8 @@ class JuegoResortera extends Juego3D {
   }
 
   construir() {
-    const inicio = -8;
-    const fin = 8;
+    const inicio = 2;
+    const fin = 14;
     const torres = Math.min(3, 1 + Math.ceil(this.nivel / 2));
     const ancho = (fin - inicio) / torres;
     const mats = ['madera', 'piedra', 'vidrio'];
@@ -211,7 +225,7 @@ class JuegoResortera extends Juego3D {
     };
     for (let t = 0; t < torres; t++) {
       const cx = torres === 1 ? 0 : inicio + ancho * (t + 0.5);
-      const cz = -7 - ((t + this.nivel) % 2) * 2.5 - azarFijo() * 1.5;
+      const cz = 0;
       const pisos = Math.min(4, 1 + Math.floor(azarFijo() * (1 + this.nivel * 0.6)) + (t === torres - 1 ? 1 : 0));
       const mitad = Math.min(1.2, ancho * 0.3);
       let base = 0;
@@ -348,10 +362,12 @@ class JuegoResortera extends Juego3D {
 
   // ---------- jugadores ----------
   nuevoJugador() {
-    return { robots: 0, tiros: 0, ultimo: 0, disparo: 0, puntos3d: null };
+    return { robots: 0, tiros: 0, ultimo: 0, disparo: 0, puntos3d: null, tiro: null };
   }
 
   alEntrar(j) {
+    // cada quien empieza en otro punto del vaivén para que no se encimen
+    j.fase = (this.jugadores.size - 1) * 2.1;
     const mat = new THREE.MeshBasicMaterial({ color: j.color, transparent: true, opacity: 0.8 });
     j.puntos3d = [];
     for (let i = 0; i < PUNTOS_TRAYECTORIA; i++) {
@@ -369,16 +385,11 @@ class JuegoResortera extends Juego3D {
   }
 
   alMensaje(j, m) {
-    if (m.t !== 'golpe') return;
-    // el celular manda hacia dónde apuntaba antes del empujón
-    if (Number.isFinite(m.x) && Number.isFinite(m.y)) {
-      j.x = j.sx = limitar(m.x, -1.5, 1.5);
-      j.y = j.sy = limitar(m.y, -1.5, 1.5);
-    }
-    this.lanzar(j, limitar(Number(m.fuerza) || 0.6, 0.2, 1));
+    // basta un empujón: el ángulo y la fuerza son los que marcaba la trayectoria en ese momento
+    if (m.t === 'golpe') this.lanzar(j);
   }
 
-  lanzar(j, fuerza) {
+  lanzar(j) {
     if (!this.jugando) return;
     const ahora = performance.now();
     if (ahora - j.ultimo < 600) return;
@@ -386,12 +397,13 @@ class JuegoResortera extends Juego3D {
     j.tiros++;
     j.disparo = 0.35;
     this.ultimoTiro = { token: j.token, t: this.reloj };
+    const { ang, fuerza } = mira(j, this.reloj - LATENCIA);
+    j.tiro = ang;
     const v = velocidad(fuerza);
-    const giro = giroDe(j);
-    const alto = alturaDe(j);
+    const a = rad(ang);
     const cuerpo = new CANNON.Body({ mass: 4, material: this.mBola, shape: new CANNON.Sphere(RB), linearDamping: 0.01, angularDamping: 0.2 });
     cuerpo.position.set(ORIGEN.x, ORIGEN.y, ORIGEN.z);
-    cuerpo.velocity.set(Math.sin(giro) * Math.cos(alto) * v, Math.sin(alto) * v, -Math.cos(giro) * Math.cos(alto) * v);
+    cuerpo.velocity.set(Math.cos(a) * v, Math.sin(a) * v, 0);
     cuerpo.userData = { token: j.token };
     this.mundo.addBody(cuerpo);
     const malla = new THREE.Mesh(this.geoBola, new THREE.MeshStandardMaterial({ color: j.color, roughness: 0.35, metalness: 0.1 }));
@@ -408,11 +420,7 @@ class JuegoResortera extends Juego3D {
 
   demo(k) {
     let i = 0;
-    for (const j of this.jugadores.values()) {
-      j.x = Math.sin(k * 0.3 + i) * 0.7;
-      j.y = -0.2 + Math.cos(k * 0.2 + i) * 0.3;
-      if (k % 6 === i++) this.lanzar(j, 0.7);
-    }
+    for (const j of this.jugadores.values()) if (k % 6 === i++) this.lanzar(j);
   }
 
   // ---------- ciclo ----------
@@ -450,14 +458,14 @@ class JuegoResortera extends Juego3D {
     }
     const quedan = [];
     for (const b of this.bolas) {
-      if (b.vida <= 0 || b.quieta > 1 || b.cuerpo.position.z < -40 || Math.abs(b.cuerpo.position.x) > 30 || b.cuerpo.position.y < -5) this.quitarBola(b);
+      if (b.vida <= 0 || b.quieta > 1 || b.cuerpo.position.x > 40 || b.cuerpo.position.x < -25 || Math.abs(b.cuerpo.position.z) > 20 || b.cuerpo.position.y < -5) this.quitarBola(b);
       else quedan.push(b);
     }
     this.bolas = quedan;
     if (this.jugando && !this.robots.length) {
       if (this.cambio === 0) {
         this.cambio = 2.2;
-        this.texto3D(new THREE.Vector3(0, 7, -8), '¡TORRE DERRIBADA!', '#ffd400', 2, Math.round(this.h * 0.07));
+        this.texto3D(new THREE.Vector3(3, 8, 0), '¡TORRE DERRIBADA!', '#ffd400', 2, Math.round(this.h * 0.07));
         this.sonido.moneda(0);
         this.sonido.moneda(4);
       } else {
@@ -474,7 +482,8 @@ class JuegoResortera extends Juego3D {
     const activos = this.activos();
     const ultimo = activos.reduce((m, j) => ((j.disparo || 0) > (m ? m.disparo || 0 : 0) ? j : m), null);
     const jalon = ultimo ? Math.sin((ultimo.disparo / 0.35) * Math.PI) * 0.9 : 0;
-    const p = ORIGEN.clone().add(new THREE.Vector3(0, -jalon * 0.3, jalon));
+    const a = rad(ultimo && ultimo.tiro != null ? ultimo.tiro : 40);
+    const p = ORIGEN.clone().add(new THREE.Vector3(-Math.cos(a) * jalon, -Math.sin(a) * jalon, 0));
     this.liga.geometry.setFromPoints([this.puntas[0], p, this.puntas[1]]);
     this.bolsa.position.copy(p);
     this.bolsa.visible = activos.length > 0;
@@ -483,34 +492,60 @@ class JuegoResortera extends Juego3D {
       j.disparo = Math.max(0, (j.disparo || 0) - 1 / 60);
       if (!j.puntos3d) continue;
       const ver = this.jugando && j.activo;
-      const v = velocidad(FUERZA_GUIA);
-      const giro = giroDe(j);
-      const alto = alturaDe(j);
-      const vx = Math.sin(giro) * Math.cos(alto) * v;
-      const vy = Math.sin(alto) * v;
-      const vz = -Math.cos(giro) * Math.cos(alto) * v;
+      const { ang, fuerza } = mira(j, this.reloj);
+      const v = velocidad(fuerza);
+      const vx = Math.cos(rad(ang)) * v;
+      const vy = Math.sin(rad(ang)) * v;
+      j.punta = null;
       j.puntos3d.forEach((pt, i) => {
-        const t = (i + 1) * 0.07;
+        const t = (i + 1) * 0.06;
         const y = ORIGEN.y + vy * t - 0.5 * G * t * t;
         pt.visible = ver && y > 0;
-        pt.position.set(ORIGEN.x + vx * t, y, ORIGEN.z + vz * t);
-        pt.scale.setScalar(1.3 - (i / PUNTOS_TRAYECTORIA) * 0.7);
+        pt.position.set(ORIGEN.x + vx * t, y, ORIGEN.z + 0.5);
+        pt.scale.setScalar(1.5 - (i / PUNTOS_TRAYECTORIA) * 0.9);
+        if (pt.visible) j.punta = pt.position;
       });
+      j.medidor = { ang, fuerza };
     }
   }
 
   moverCamara() {
-    const estrecho = Math.max(1, 1.6 / Math.max(0.4, this.camara.aspect));
-    this.camara.position.set(0, 4.6 + estrecho * 1.2, ORIGEN.z + 4 + estrecho * 3);
-    this.camara.lookAt(0, 2.4, -7);
+    // encuadra desde la resortera hasta la última torre
+    const izq = -12;
+    const der = 16.5;
+    const abajo = -0.3;
+    const arriba = 10.5;
+    const vfov = rad(this.camara.fov);
+    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camara.aspect);
+    const d = Math.max((der - izq) / 2 / Math.tan(hfov / 2), (arriba - abajo) / 2 / Math.tan(vfov / 2));
+    const cx = (izq + der) / 2;
+    const cy = (abajo + arriba) / 2;
+    this.camara.position.set(cx, cy + 1.5, d);
+    this.camara.lookAt(cx, cy, 0);
   }
 
   dibujar2D(c) {
     const { w, h } = this;
     const fn = Math.max(12, Math.round(h * 0.022));
     const lista = this.activos();
+    // nombre de cada quien al final de su trayectoria
+    for (const j of lista) {
+      if (!j.punta || !this.jugando) continue;
+      const p = this.aPantalla(j.punta);
+      rotulo(c, j.nombre, p.x, p.y - fn * 1.1, { tam: Math.round(fn * 0.9), color: j.color });
+    }
+    // medidor de fuerza de cada jugador junto a la resortera
+    const base = this.aPantalla(ORIGEN.clone().add(new THREE.Vector3(0, -2.2, 0)));
+    const ancho = Math.max(70, w * 0.09);
+    const alto = Math.max(7, fn * 0.55);
     lista.forEach((j, i) => {
-      rotulo(c, `● ${j.nombre}`, 16, h - fn * 1.2 - (lista.length - 1 - i) * fn * 1.4, { tam: fn, color: j.color, alinear: 'left' });
+      if (!j.medidor) return;
+      const x = Math.max(8, base.x - ancho / 2);
+      const y = Math.min(h - alto - 6, base.y + 8 + i * (alto + 5));
+      c.fillStyle = 'rgba(20,20,30,0.55)';
+      c.fillRect(x - 2, y - 2, ancho + 4, alto + 4);
+      c.fillStyle = j.color;
+      c.fillRect(x, y, ancho * j.medidor.fuerza, alto);
     });
     hud(c, w, h, [`🪃 TORRE ${this.nivel}`, `🤖 ${this.robots.length}`], [this.restante != null ? `⏱ ${reloj(this.restante)}` : null]);
   }
@@ -533,9 +568,9 @@ export default {
   id: 'resortera',
   nombre: 'Resortera Loca',
   color: '#f2a516',
-  resumen: 'Apunta y dale un empujón al celular para derribar las torres de robotitos.',
-  como: 'Apunta el celular a la torre (arriba para tirar más alto) y dale un empujón rápido hacia la pantalla para soltar la piedra. También puedes tocar ¡LANZA!.',
-  control: { tipo: 'golpe', apuntar: true, clave: 'resortera', boton: '🪃 ¡LANZA!', umbral: 11, pausa: 500 },
+  resumen: 'Tu tiro sube y baja solo: empuja el celular en el momento justo y derriba las torres de robotitos.',
+  como: 'Mira tu trayectoria de color: sube, baja, se alarga y se acorta sola. Cuando apunte a la torre, dale un empujón al celular hacia adelante (o toca ¡LANZA!).',
+  control: { tipo: 'golpe', titulo: '🪃 ¡EMPUJA HACIA ADELANTE!', ayuda: 'Mira tu trayectoria en la pantalla y empuja el celular cuando apunte a la torre', boton: '🪃 ¡LANZA!', umbral: 10, pausa: 600, inmediato: true },
   crear: (canvas, audio) => new JuegoResortera(canvas, audio),
   musica: (audio) =>
     audio.sonido.musica({
