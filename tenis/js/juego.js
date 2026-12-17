@@ -1,5 +1,5 @@
-import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, Publico } from '../../comun/tres.js?v=3';
-import { hud, reloj, rotulo, pastilla } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, Publico } from '../../comun/tres.js?v=4';
+import { hud, reloj, rotulo, pastilla } from '../../comun/dibujo.js?v=4';
 
 const VENTANA = 0.17;
 const DIF = { facil: { viaje: 1.4, robot: 0.45 }, normal: { viaje: 1.1, robot: 0.6 }, dificil: { viaje: 0.85, robot: 0.8 } };

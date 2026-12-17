@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { JuegoBase, limitar, azar, rotulo } from './base.js?v=3';
+import { JuegoBase, limitar, azar, rotulo } from './base.js?v=4';
 
 export { THREE, limitar, azar };
 

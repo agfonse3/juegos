@@ -1,5 +1,5 @@
-import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, halo, Publico } from '../../comun/tres.js?v=3';
-import { rotulo } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, halo, Publico } from '../../comun/tres.js?v=4';
+import { rotulo } from '../../comun/dibujo.js?v=4';
 
 const BPM = 104;
 const BEAT = 60 / BPM;

@@ -1,7 +1,7 @@
-import { compases, duracionCompas, cancionPorId, DIFICULTADES } from './canciones.js?v=3';
-import { generarMapa } from './mapa.js?v=3';
-import { Juego3D, THREE, limitar, azar, neon, fondoEstrellado, entorno } from '../../comun/tres.js?v=3';
-import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
+import { compases, duracionCompas, cancionPorId, DIFICULTADES } from './canciones.js?v=4';
+import { generarMapa } from './mapa.js?v=4';
+import { Juego3D, THREE, limitar, azar, neon, fondoEstrellado, entorno } from '../../comun/tres.js?v=4';
+import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=4';
 
 const ANTES = 0.16;
 const DESPUES = -0.1;

@@ -1,8 +1,8 @@
-import { Sala } from './sala.js?v=3';
-import { margen } from './dibujo.js?v=3';
-import { guardado } from './cargar.js?v=3';
-import { Sonido } from './sonido.js?v=3';
-import { Musica } from '../corte/js/musica.js?v=3';
+import { Sala } from './sala.js?v=4';
+import { margen } from './dibujo.js?v=4';
+import { guardado } from './cargar.js?v=4';
+import { Sonido } from './sonido.js?v=4';
+import { Musica } from '../corte/js/musica.js?v=4';
 
 const COLORES = ['#e84a3c', '#2f6fd6', '#f2a516', '#2fa86a', '#8a4fd6', '#e8579a', '#13a8b8', '#7a5a2b'];
 const PUNTOS_NIVEL = [10, 8, 6, 5, 4, 3, 2, 1];

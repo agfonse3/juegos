@@ -1,5 +1,5 @@
-import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, halo, Publico } from '../../comun/tres.js?v=3';
-import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, halo, Publico } from '../../comun/tres.js?v=4';
+import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=4';
 
 // Todos los acróbatas comparten la misma pista: van en filas (profundidad)
 // y en columnas un poco escalonadas, y enfrentan los mismos obstáculos.

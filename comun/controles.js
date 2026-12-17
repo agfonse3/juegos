@@ -1,4 +1,4 @@
-import { guardado } from './cargar.js?v=3';
+import { guardado } from './cargar.js?v=4';
 
 const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
 

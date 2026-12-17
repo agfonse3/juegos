@@ -1,6 +1,6 @@
-import { compases, duracionCompas, cancionPorId } from '../../corte/js/canciones.js?v=3';
-import { Juego3D, THREE, limitar, azar, neon, texturaCanvas, halo, entorno } from '../../comun/tres.js?v=3';
-import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
+import { compases, duracionCompas, cancionPorId } from '../../corte/js/canciones.js?v=4';
+import { Juego3D, THREE, limitar, azar, neon, texturaCanvas, halo, entorno } from '../../comun/tres.js?v=4';
+import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=4';
 
 const CANCION_POR_DIF = { facil: 'pulso', normal: 'ciudad', dificil: 'turbo' };
 const EX = 4; // escala horizontal

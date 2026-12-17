@@ -1,6 +1,6 @@
 import * as CANNON from 'cannon-es';
-import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=3';
-import { pastilla, rotulo } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=4';
+import { pastilla, rotulo } from '../../comun/dibujo.js?v=4';
 
 // Medidas en metros (más o menos reales, con la pista acortada).
 const CARRILES = 8;

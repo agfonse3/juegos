@@ -1,6 +1,6 @@
-import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=3';
-import { barra, pastilla, rotulo, TINTA } from '../../comun/dibujo.js?v=3';
-import { PREGUNTAS } from './preguntas.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=4';
+import { barra, pastilla, rotulo, TINTA } from '../../comun/dibujo.js?v=4';
+import { PREGUNTAS } from './preguntas.js?v=4';
 
 const OPCIONES = [
   { color: '#e84a3c', forma: '▲' },

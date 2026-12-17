@@ -1,5 +1,5 @@
-import { Juego3D, THREE, limitar, azar, caja, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=3';
-import { rotulo } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=4';
+import { rotulo } from '../../comun/dibujo.js?v=4';
 
 const R = 0.27;
 const PREMIOS = [300, 220, 160, 120, 100, 80, 60, 50];

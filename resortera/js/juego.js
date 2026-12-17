@@ -1,6 +1,6 @@
 import * as CANNON from 'cannon-es';
-import { Juego3D, THREE, limitar, azar, caja, texturaCanvas, entorno } from '../../comun/tres.js?v=3';
-import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, texturaCanvas, entorno } from '../../comun/tres.js?v=4';
+import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=4';
 
 const ROBOT = 500;
 const RB = 0.36; // radio de la piedra

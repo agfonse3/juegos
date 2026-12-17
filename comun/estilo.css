@@ -261,13 +261,27 @@ body.tv {
 .cinta small { font-family: var(--titulo); font-size: 11px; opacity: 0.9; display: block; }
 .cinta h2 { font-size: 18px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.unirse { flex: none; display: flex; gap: 8px; align-items: center; }
+/* QR para unirse, en la esquina de abajo a la derecha del juego */
+.unirse {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
 .unirse p { margin: 0; }
-.barra .qr-enlace { padding: 3px; border-width: 2px; border-radius: 8px; box-shadow: none; }
-.barra .qr { width: 50px; height: 50px; }
-.barra .codigo { color: rgba(255, 255, 255, 0.75); font-size: 13px; }
-.barra .codigo b { color: #fff; font-size: 22px; letter-spacing: 3px; }
-.barra .estado { display: none; }
+.unirse .qr-enlace { padding: 0; border: none; border-radius: 0; box-shadow: none; background: none; }
+.unirse .qr { width: clamp(84px, 11vh, 130px); height: clamp(84px, 11vh, 130px); }
+.unirse .codigo { font-size: 12px; line-height: 1; color: var(--suave); }
+.unirse .codigo b { font-size: 18px; letter-spacing: 2px; color: var(--tinta); }
+.unirse .estado { display: none; }
 
 .jugadores {
   flex: 1;
@@ -387,7 +401,6 @@ body.tv {
   .cinta small { display: none; }
   .jugadores li { font-size: 14px; padding: 4px 10px 4px 6px; }
   .jugadores b { font-size: 17px; }
-  .barra .qr { width: 40px; height: 40px; }
 }
 
 /* ---------- Celular ---------- */

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@700;900&family=Outfit:wght@600;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="comun/estilo.css?v=3">
+  <link rel="stylesheet" href="comun/estilo.css?v=4">
   <script type="importmap">
     {
       "imports": {
@@ -38,19 +38,19 @@
     <header class="barra">
       <div class="cinta"><small id="nivelNum">Nivel 1</small><h2 id="nivelNombre"></h2></div>
       <ul id="jugadores" class="jugadores"></ul>
-      <div class="unirse">
-        <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr" data-qr></div></a>
-        <div>
-          <p class="codigo">Sala <b class="codigoSala">····</b></p>
-          <p class="estado estadoRed"></p>
-        </div>
-      </div>
       <button id="completa" class="icono" title="Pantalla completa (F)">⛶</button>
       <button id="salir" class="icono" title="Volver al menú (Esc)">✕</button>
     </header>
 
     <div id="escenario" class="escenario">
       <canvas id="lienzo"></canvas>
+
+      <!-- QR pequeño en la esquina para que se pueda unir alguien a mitad del juego -->
+      <div class="unirse">
+        <a class="qr-enlace enlaceControl" target="_blank" rel="noopener"><div class="qr" data-qr></div></a>
+        <p class="codigo">Sala <b class="codigoSala">····</b></p>
+        <p class="estado estadoRed"></p>
+      </div>
 
       <div id="espera" class="capa oculto">
         <div class="carta">
@@ -87,6 +87,6 @@
     </div>
   </section>
 
-  <script type="module" src="comun/inicio.js?v=3"></script>
+  <script type="module" src="comun/inicio.js?v=4"></script>
 </body>
 </html>

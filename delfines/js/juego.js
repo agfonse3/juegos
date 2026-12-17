@@ -1,5 +1,5 @@
-import { Juego3D, THREE, limitar, azar, texturaCanvas, entorno, halo, cielo } from '../../comun/tres.js?v=3';
-import { hud, reloj, rotulo, pastilla } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, texturaCanvas, entorno, halo, cielo } from '../../comun/tres.js?v=4';
+import { hud, reloj, rotulo, pastilla } from '../../comun/dibujo.js?v=4';
 
 // Carrera de delfines vista desde atrás: cada delfín nada en su carril hacia el fondo.
 // Se salta moviendo el celular hacia arriba (o con el botón) para pasar por los aros,

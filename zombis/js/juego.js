@@ -1,5 +1,5 @@
-import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, halo, fondoEstrellado } from '../../comun/tres.js?v=3';
-import { hud, reloj, rotulo, barra } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, halo, fondoEstrellado } from '../../comun/tres.js?v=4';
+import { hud, reloj, rotulo, barra } from '../../comun/dibujo.js?v=4';
 
 const BALAS = 8;
 const CASA = 100;

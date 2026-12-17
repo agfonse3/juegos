@@ -1,5 +1,5 @@
-import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=3';
-import { hud, rotulo } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, neon, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=4';
+import { hud, rotulo } from '../../comun/dibujo.js?v=4';
 
 const CARRIL = 3.5;
 const CARRILES = 4;

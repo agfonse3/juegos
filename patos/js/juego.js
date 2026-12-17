@@ -1,5 +1,5 @@
-import { Juego3D, THREE, limitar, azar, texturaCanvas, halo } from '../../comun/tres.js?v=3';
-import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, texturaCanvas, halo } from '../../comun/tres.js?v=4';
+import { hud, reloj, rotulo } from '../../comun/dibujo.js?v=4';
 
 const TIPOS = {
   comun: { puntos: 100, vel: 4.2, vida: 6, cuerpo: '#9a6534', pecho: '#c48a55', cabeza: '#1f7a3a', ala: '#6e4522', tam: 1 },

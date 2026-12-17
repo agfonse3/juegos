@@ -1,5 +1,5 @@
-import { Juego3D, THREE, limitar, azar, caja, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=3';
-import { pastilla } from '../../comun/dibujo.js?v=3';
+import { Juego3D, THREE, limitar, azar, caja, texturaCanvas, entorno, halo } from '../../comun/tres.js?v=4';
+import { pastilla } from '../../comun/dibujo.js?v=4';
 
 const PECES = [
   { nombre: 'Sardina', puntos: 50, color: '#9ab6d6', tam: 0.6, vel: 0.16, fuerza: 0.5, prob: 0.35 },
