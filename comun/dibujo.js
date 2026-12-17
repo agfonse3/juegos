@@ -93,12 +93,16 @@ export function barra(c, x, y, w, h, frac, color, fondo = 'rgba(29,26,43,0.35)')
   c.stroke();
 }
 
+// espacio que ocupa la barra de puntajes encima del juego (la pone la pantalla grande)
+export const margen = { arriba: 0 };
+
 export function hud(c, w, h, izquierda = [], derecha = [], { fondo = PAPEL } = {}) {
   const tam = Math.max(12, Math.round(Math.min(h * 0.028, w * 0.03)));
+  const y = 12 + margen.arriba;
   let x = 14;
-  for (const t of izquierda) if (t) x += pastilla(c, x, 12, t, { tam, fondo }) + 10;
+  for (const t of izquierda) if (t) x += pastilla(c, x, y, t, { tam, fondo }) + 10;
   let xr = w - 14;
-  for (const t of derecha) if (t) xr -= pastilla(c, xr, 12, t, { tam, fondo, alinear: 'right' }) + 10;
+  for (const t of derecha) if (t) xr -= pastilla(c, xr, y, t, { tam, fondo, alinear: 'right' }) + 10;
 }
 
 export function contorno(c, ancho = 3) {

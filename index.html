@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='84' height='84' rx='20' fill='%23f2a516' stroke='%231d1a2b' stroke-width='8'/><circle cx='50' cy='50' r='16' fill='%23e84a3c' stroke='%231d1a2b' stroke-width='7'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@700;900&family=Outfit:wght@600;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="comun/estilo.css?v=3">
   <script type="importmap">
     {
@@ -22,27 +22,15 @@
 <body class="tv">
   <main id="menu" class="menu">
     <header class="cabecera">
-      <h1 class="logo"><span class="logo-1">JUEGA CON</span><span class="logo-2">TU CELULAR</span></h1>
-      <p class="lema">Maratón de juegos para la sala · escanea el código y tu celular es el control</p>
-    </header>
-
-    <section class="destacado">
-      <div class="portada">
-        <canvas id="portada" width="640" height="360"></canvas>
-        <span class="cinta-dest">NIVEL <b id="destNivel">1</b></span>
+      <div class="marca">
+        <h1>JUEGA CON<br><span>TU CELULAR</span></h1>
+        <p>Una maratón de juegos en la misma sala. Escanea el código, escribe tu nombre y usa el celular como espada, pistola, raqueta o volante. Cuando se acaba el tiempo, pasan al siguiente nivel.</p>
       </div>
-      <div class="info-dest">
-        <span class="sobre">⭐ DESTACADO</span>
-        <h2 id="destNombre"></h2>
-        <p id="destResumen" class="resumen"></p>
-        <div id="destChips" class="chips"></div>
-        <p id="destComo" class="como"></p>
+      <div class="panel-inicio carta">
         <div id="opciones"></div>
-        <button id="empezar" class="btn-jugar">▶ JUGAR</button>
+        <button id="empezar" class="btn primario grande">▶ Empezar en el nivel 1</button>
       </div>
-    </section>
-
-    <h3 class="seccion"><span id="cuantos">TODOS LOS JUEGOS</span></h3>
+    </header>
     <div id="niveles" class="niveles"></div>
   </main>
 

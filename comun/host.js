@@ -1,4 +1,5 @@
 import { Sala } from './sala.js?v=3';
+import { margen } from './dibujo.js?v=3';
 import { guardado } from './cargar.js?v=3';
 import { Sonido } from './sonido.js?v=3';
 import { Musica } from '../corte/js/musica.js?v=3';
@@ -8,17 +9,6 @@ const PUNTOS_NIVEL = [10, 8, 6, 5, 4, 3, 2, 1];
 const ESPERA_SIGUIENTE = 12;
 const ANCHO_MINI = 640;
 const ALTO_MINI = 360;
-// cómo se juega cada tipo de control, para las etiquetas del menú
-const CONTROLES = {
-  pistola: ['🎯', 'Apunta y dispara'],
-  apuntar: ['📱', 'Apunta el celular'],
-  golpe: ['💥', 'Haz el movimiento'],
-  salto: ['⬆️', 'Levanta para saltar'],
-  agitar: ['🔥', 'Agita el celular'],
-  inclinar: ['🎚️', 'Inclina el celular'],
-  botones: ['🔘', 'Toca los botones'],
-  tambor: ['🥁', 'Al ritmo'],
-};
 const $ = (id) => document.getElementById(id);
 const $$ = (sel) => document.querySelectorAll(sel);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -70,7 +60,7 @@ export class Maraton {
       if (performance.now() - this.ultimo > 250) this.paso(performance.now());
     }, 50);
     setInterval(() => this.pendiente && this.pintarRanking(), 300);
-    window.addEventListener('resize', () => this.juego && this.juego.ajustar());
+    window.addEventListener('resize', () => this.ajustarJuego());
     this.miniaturas();
   }
 
@@ -125,9 +115,7 @@ export class Maraton {
       if (!b) return;
       this.inicio = Number(b.dataset.i);
       this.pintarMenu();
-      document.querySelector('.destacado').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
-    $('niveles').addEventListener('dblclick', (e) => e.target.closest('[data-i]') && this.empezar());
     $('empezar').addEventListener('click', () => this.empezar());
     $('siguiente').addEventListener('click', () => this.siguiente());
     $('repetir').addEventListener('click', () => this.cargarNivel(this.nivel));
@@ -157,41 +145,17 @@ export class Maraton {
   pintarMenu() {
     this.pintarOpciones();
     $('niveles').innerHTML = this.juegos
-      .map((d, i) => {
-        const [ico, txt] = CONTROLES[d.control.tipo] || ['📱', 'Celular'];
-        return `<button class="nivel${i === this.inicio ? ' elegido' : ''}" data-i="${i}" style="--c:${d.color}">
-          <span class="arte"><canvas class="mini" width="${ANCHO_MINI}" height="${ALTO_MINI}" data-mini="${i}"></canvas>
-            <span class="titulo-arte">${esc(d.nombre)}</span><span class="resumen-arte">${esc(d.resumen)}</span></span>
-          <span class="pie-nivel"><span class="control" title="${txt}">${ico} ${txt}</span>
-            <span class="insignia"><i>#${String(i + 1).padStart(2, '0')}</i><em>${i === this.inicio ? 'ELEGIDO' : 'JUGAR'}</em></span></span>
-        </button>`;
-      })
+      .map(
+        (d, i) => `<button class="nivel${i === this.inicio ? ' elegido' : ''}" data-i="${i}" style="--c:${d.color}">
+          <span class="numero">${i + 1}</span>
+          <canvas class="mini" width="${ANCHO_MINI}" height="${ALTO_MINI}" data-mini="${i}"></canvas>
+          <b>${esc(d.nombre)}</b><small>${esc(d.resumen)}</small></button>`,
+      )
       .join('');
-    $('cuantos').textContent = `TODOS LOS JUEGOS · ${this.juegos.length}`;
-    this.pintarDestacado();
+    $('empezar').textContent = this.inicio ? `▶ Empezar en el nivel ${this.inicio + 1}` : '▶ Empezar en el nivel 1';
     for (const [i, img] of this.fotos || []) {
       const c = document.querySelector(`[data-mini="${i}"]`);
       if (c) c.getContext('2d').drawImage(img, 0, 0, ANCHO_MINI, ALTO_MINI);
-    }
-  }
-
-  // el juego elegido se ve en grande arriba, con las opciones y el botón para empezar
-  pintarDestacado() {
-    const d = this.juegos[this.inicio];
-    const [ico, txt] = CONTROLES[d.control.tipo] || ['📱', 'Celular'];
-    document.querySelector('.destacado').style.setProperty('--c', d.color);
-    $('destNivel').textContent = this.inicio + 1;
-    $('destNombre').textContent = d.nombre;
-    $('destResumen').textContent = d.resumen;
-    $('destComo').textContent = d.como;
-    $('destChips').innerHTML = [`${ico} ${txt}`, '👥 1 a 8 jugadores', '📺 Pantalla compartida'].map((t) => `<span>${esc(t)}</span>`).join('');
-    $('empezar').textContent = this.inicio ? `▶ JUGAR DESDE EL NIVEL ${this.inicio + 1}` : '▶ JUGAR LA MARATÓN';
-    const foto = (this.fotos || []).find(([i]) => i === this.inicio);
-    const c = $('portada').getContext('2d');
-    if (foto) c.drawImage(foto[1], 0, 0, ANCHO_MINI, ALTO_MINI);
-    else {
-      c.fillStyle = d.color;
-      c.fillRect(0, 0, ANCHO_MINI, ALTO_MINI);
     }
   }
 
@@ -225,7 +189,6 @@ export class Maraton {
         this.fotos.push([i, c]);
         const destino = document.querySelector(`[data-mini="${i}"]`);
         if (destino) destino.getContext('2d').drawImage(c, 0, 0, ANCHO_MINI, ALTO_MINI);
-        if (i === this.inicio) this.pintarDestacado();
       } catch (err) {
         console.warn('miniatura', d.id, err);
       }
@@ -303,7 +266,7 @@ export class Maraton {
       this.pendiente = true;
     };
     this.juego.difundir = (msg) => this.sala.difundir(msg);
-    this.juego.ajustar();
+    this.ajustarJuego();
     this.juego.preparar({ ...this.opciones });
     for (const j of this.sala.jugadores.values()) this.juego.jugador(j.token, { nombre: j.nombre, color: j.datos.color, activo: j.conectado });
     this.juego.jugando = false;
@@ -384,6 +347,14 @@ export class Maraton {
 
   siguiente() {
     if (this.nivel < this.juegos.length - 1) this.cargarNivel(this.nivel + 1);
+  }
+
+  // el lienzo ocupa toda la pantalla; el marcador del juego se baja para no quedar bajo la barra
+  ajustarJuego() {
+    if (!this.juego) return;
+    const barra = document.querySelector('.barra');
+    margen.arriba = barra ? Math.max(0, barra.offsetHeight - 18) : 0;
+    this.juego.ajustar();
   }
 
   // el juego ocupa toda la pantalla del televisor o proyector
