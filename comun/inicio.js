@@ -16,5 +16,7 @@ import tambores from '../tambores/js/juego.js?v=4';
 import tenis from '../tenis/js/juego.js?v=4';
 import grafiti from '../grafiti/js/juego.js?v=4';
 import trivia from '../trivia/js/juego.js?v=4';
+import catarinas from '../catarinas/js/juego.js?v=4';
+import bloques from '../bloques/js/juego.js?v=4';
 
-new Maraton([patos, corte, circo, bolos, zombis, nave, resortera, carrera, delfines, laberinto, beisbol, pesca, carros, tambores, tenis, grafiti, trivia]);
+new Maraton([patos, corte, circo, bolos, zombis, nave, resortera, carrera, delfines, catarinas, bloques, laberinto, beisbol, pesca, carros, tambores, tenis, grafiti, trivia]);

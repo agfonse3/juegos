@@ -12,6 +12,8 @@ Colección de juegos para el navegador. La pantalla grande (PC, TV o proyector) 
 | 🎯 Resortera Loca | `resortera/` | un empujón hacia adelante lanza; el ángulo y la fuerza van solos |
 | 🎪 Gran Circo | `circo/` | el salto: levantar el celular de golpe hace saltar los aros |
 | 🚀 Ruta Estelar | `nave/` | el timón de una nave que atraviesa aros |
+| 🐞 Catarinas Glotonas | `catarinas/` | una cruceta: desliza el dedo para mover tu catarina por el laberinto |
+| 🧱 Lluvia de Bloques | `bloques/` | una cruceta: mueve, gira y deja caer tu pieza en el pozo compartido |
 
 ### Corte Neón
 
@@ -45,6 +47,14 @@ Todos los acróbatas van juntos en la misma pista del circo (no se divide la pan
 ### Ruta Estelar
 
 Apunta el celular hacia donde quieres que vaya tu nave y atraviesa los aros que llegan al ritmo de la música techno (usa las mismas canciones de Corte Neón). Los aros dorados valen triple. Los asteroides quitan puntos y la racha.
+
+### Catarinas Glotonas
+
+Laberinto de setos en un jardín. Cada jugador es una catarina de su color y todos comparten el mismo laberinto. **Desliza el dedo** (o usa las flechas) hacia donde quieras ir y come las moras (10 puntos). Los erizos persiguen a las catarinas: si te atrapan pierdes 100 puntos y vuelves a tu esquina. Las **flores doradas** asustan a los erizos unos segundos: mientras están azules te los puedes comer (200, 400, 800…). Al limpiar el jardín todos ganan 200 y vuelven a salir las moras, con erizos un poco más rápidos.
+
+### Lluvia de Bloques
+
+Un solo pozo para todos: cada jugador maneja **su propia pieza de su color al mismo tiempo**, y el pozo se hace más ancho mientras más gente juega. **◀ ▶** o arrastrar el dedo mueven la pieza, **⟳** o un toque la giran, **▼** la baja y **⬇ ¡CAER!** la deja caer de golpe. La sombra de color muestra dónde va a caer. Al completar una fila, todos los que pusieron cuadritos en ella ganan 10 por cuadrito y quien la completó gana un premio extra (más por dobles, triples y cuádruples). Si el pozo se llena, se derrumba y quien no pudo poner su pieza pierde 150.
 
 ## Juegos en 3D
 

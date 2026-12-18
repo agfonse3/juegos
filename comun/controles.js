@@ -455,6 +455,114 @@ export const MANDOS = {
     return { fin: () => { suscribir(app, fuera)(); app.movimiento.alCambiar = null; } };
   },
 
+  // cruceta: flechas, botón del centro y una zona para deslizar el dedo.
+  // Manda {t:'dir', d:'izq'|'der'|'arr'|'aba'} y {t:'boton', id} para el centro.
+  // Con cfg.repetir, mantener una flecha la repite (para mover bloques rápido).
+  cruceta(el, app, cfg) {
+    const centro = cfg.centro || null;
+    const q = html(
+      el,
+      `<div class="zona deslizar"><div class="texto-zona"><b>${cfg.titulo || '👆 DESLIZA EL DEDO'}</b><small>${cfg.ayuda || 'Desliza hacia donde quieras ir'}</small></div></div>
+       <div class="cruceta">
+         <button data-d="arr" class="fl arr">${cfg.arriba || '▲'}</button>
+         <button data-d="izq" class="fl izq">◀</button>
+         ${centro ? `<button class="centro">${centro.texto}</button>` : '<span></span>'}
+         <button data-d="der" class="fl der">▶</button>
+         <button data-d="aba" class="fl aba">▼</button>
+       </div>`,
+    );
+    const mandar = (d) => {
+      if (!app.control.conectado) return;
+      app.enviar({ t: 'dir', d });
+      app.vib(8);
+    };
+    const accion = () => {
+      if (!centro || !app.control.conectado) return;
+      app.enviar({ t: 'boton', id: centro.id });
+      app.vib(18);
+      app.efecto(q('.centro'), 'destello');
+    };
+    // flechas (con repetición al mantener)
+    let repetidor = null;
+    const soltar = () => {
+      clearTimeout(repetidor);
+      clearInterval(repetidor);
+      repetidor = null;
+    };
+    for (const b of q('.cruceta').querySelectorAll('[data-d]')) {
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        b.setPointerCapture(e.pointerId);
+        mandar(b.dataset.d);
+        app.efecto(b, 'destello');
+        soltar();
+        if (cfg.repetir && (cfg.repetir === true || cfg.repetir.includes(b.dataset.d)))
+          repetidor = setTimeout(() => (repetidor = setInterval(() => mandar(b.dataset.d), 75)), 220);
+      });
+      b.addEventListener('pointerup', soltar);
+      b.addEventListener('pointercancel', soltar);
+    }
+    if (centro)
+      q('.centro').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        accion();
+      });
+    // deslizar: cada tramo de dedo es un paso; un toque corto es el botón del centro
+    const zona = q('.zona');
+    let toque = null;
+    zona.addEventListener('pointerdown', (e) => {
+      zona.setPointerCapture(e.pointerId);
+      toque = { x: e.clientX, y: e.clientY, t: performance.now(), movio: false };
+    });
+    zona.addEventListener('pointermove', (e) => {
+      if (!toque) return;
+      const paso = cfg.paso || 38;
+      const dx = e.clientX - toque.x;
+      const dy = e.clientY - toque.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < paso) return;
+      const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'der' : 'izq') : dy > 0 ? 'aba' : 'arr';
+      // en modo "arrastrar" cada tramo cuenta (menos hacia arriba); si no, solo el primero
+      if (!toque.movio || (cfg.arrastrar && d !== 'arr')) mandar(d);
+      toque.movio = true;
+      toque.x = e.clientX;
+      toque.y = e.clientY;
+    });
+    const fin = () => {
+      // un toque corto: la flecha de cfg.toque (p. ej. girar) o el botón del centro
+      if (toque && !toque.movio && performance.now() - toque.t < 300) {
+        if (cfg.toque) mandar(cfg.toque);
+        else accion();
+      }
+      toque = null;
+    };
+    zona.addEventListener('pointerup', fin);
+    zona.addEventListener('pointercancel', () => (toque = null));
+    // en la computadora también funcionan las flechas del teclado
+    const teclas = { ArrowLeft: 'izq', ArrowRight: 'der', ArrowUp: 'arr', ArrowDown: 'aba' };
+    const teclado = (e) => {
+      if (teclas[e.key]) mandar(teclas[e.key]);
+      else if (e.key === ' ') accion();
+    };
+    window.addEventListener('keydown', teclado);
+    const fuera = [
+      app.on('mensaje', (m) => {
+        if (m.t !== 'fx') return;
+        if (m.k === 'bueno') app.vib(m.fuerte ? [30, 30, 70] : 20);
+        else if (m.k === 'malo') {
+          app.vib([90, 50, 90]);
+          app.efecto(document.body, 'sacudida');
+        } else if (m.k === 'aviso' && m.texto) app.toast(m.texto);
+      }),
+    ];
+    return {
+      fin: () => {
+        suscribir(app, fuera)();
+        soltar();
+        window.removeEventListener('keydown', teclado);
+      },
+    };
+  },
+
   // tres tambores: se elige girando la muñeca (izquierda / plano / derecha)
   // y se golpea bajando el celular de golpe; también se pueden tocar los botones
   tambor(el, app, cfg) {
